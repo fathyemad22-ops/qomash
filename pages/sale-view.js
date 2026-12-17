@@ -22,6 +22,7 @@ export async function render(root, [id]) {
       <div class="kv"><span>التاريخ</span><span><bdi dir="ltr">${x.date}</bdi></span></div>
       <div class="kv"><span>المخزن</span><span>${esc(whName(x.warehouseId))}</span></div>
       ${x.status === 'cancelled' ? `<div class="kv"><span>سبب الإلغاء</span><span class="bad">${esc(x.cancelReason || '')}</span></div>` : ''}
+      ${x.status === 'cancelled' && x.number && x.cancelledAt ? `<div class="kv" data-rev><span>اتعكس بتاريخ</span><span><bdi dir="ltr">${x.cancelledAt.slice(0, 10)}</bdi> (حركات العكس في المخزون والخزنة بتاريخ الإلغاء، والفاتورة بتتشال من حساب العميل من تاريخها الأصلي)</span></div>` : ''}
       ${x.policyOverride ? `<div class="kv"><span>تجاوز سياسة الآجل</span><span class="bad">${esc(x.policyOverride.reason)} — ${esc(x.policyOverride.byEmail || '')}</span></div>` : ''}
       ${x.replacesId ? `<div class="kv"><span>تعديل لفاتورة</span><a href="#/sale/${x.replacesId}">فتح الأصلية</a></div>` : ''}
       ${x.replacedById ? `<div class="kv"><span>اتعدلت بـ</span><a href="#/sale/${x.replacedById}">فتح الجديدة</a></div>` : ''}
