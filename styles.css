@@ -24,8 +24,8 @@ h1 { font-size: 1.3rem; margin: 0; } h2 { font-size: 1.05rem; margin: 0 0 8px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
 .card.error, .error { color: var(--bad); }
 .card.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
-.page-head { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; }
-.page-head h1 { flex: 1; }
+.page-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 0 12px; }
+.page-head h1 { flex: 1; min-width: 40%; }
 .form label, label { display: block; font-weight: 600; font-size: .92rem; margin-bottom: 10px; }
 input, select, textarea {
   display: block; width: 100%; margin-top: 4px; font: inherit; font-weight: 400; color: var(--text);
@@ -237,3 +237,9 @@ fieldset.policy legend { font-weight: 700; padding: 0 6px; }
 /* الحساب السريع: أنواع العملية 2×2 */
 #types { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 #types label { white-space: nowrap; }
+
+/* الأصناف متجمعة: خامة ← رسمة ← لون */
+.mat-group { margin-bottom: 16px; }
+.mat-head { padding: 4px 2px; border-bottom: 1px solid var(--line, #ddd); margin-bottom: 8px; }
+.mat-head h2 { margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

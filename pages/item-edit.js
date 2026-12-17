@@ -10,7 +10,7 @@ export async function render(root, [id]) {
   const isNew = id === 'new';
   const ro = !can('items.edit');
   if (isNew && ro) { root.innerHTML = '<div class="card error">إضافة الأصناف للمدير والمحاسب بس</div>'; return; }
-  await loadRefs('warehouses', 'settings');
+  await loadRefs('warehouses', 'settings', 'items');
   const it = isNew ? { code: '', name: '', category: '', topSize: Number(store.settings?.defaultTopSize) || 50, pricePerMeter: 0, pricePerTop: 0, minStockMeters: 0, notes: '' } : await getOne('items', id);
   if (!it) { root.innerHTML = '<div class="card error">الصنف مش موجود</div>'; return; }
   root.innerHTML = `
@@ -18,8 +18,13 @@ export async function render(root, [id]) {
     <form class="card form" id="f">
       <div class="grid2">
         <label>الكود<input name="code" value="${esc(it.code)}" required></label>
-        <label>التصنيف<input name="category" value="${esc(it.category || '')}"></label>
+        <label>الخامة (التصنيف)<input name="category" list="matList" value="${esc(it.category || '')}"></label>
+        <label>الرسمة (اختياري)<input name="design" list="desList" value="${esc(it.design || '')}"></label>
+        <label>اللون<input name="color" value="${esc(it.color || '')}"></label>
       </div>
+      <datalist id="matList">${[...new Set(store.items.map((x) => x.category).filter(Boolean))].map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+      <datalist id="desList">${[...new Set(store.items.map((x) => x.design).filter(Boolean))].map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+      ${it.design ? `<a class="btn small" href="#/design?m=${encodeURIComponent(it.category || '')}&d=${encodeURIComponent(it.design)}">كل ألوان الرسمة</a>` : ''}
       <label>الاسم<input name="name" value="${esc(it.name)}" required></label>
       <div class="grid2">
         <label>طول التوب الافتراضي (متر)<input name="topSize" inputmode="numeric" value="${it.topSize}"></label>
@@ -43,7 +48,7 @@ export async function render(root, [id]) {
     e.preventDefault();
     busy(root.querySelector('#save'), async () => {
       const data = {
-        code: f.code.value.trim(), name: f.name.value.trim(), category: f.category.value.trim(),
+        code: f.code.value.trim(), name: f.name.value.trim(), category: f.category.value.trim(), design: f.design.value.trim(), color: f.color.value.trim(),
         topSize: numVal(f.topSize), pricePerMeter: numVal(f.pricePerMeter), pricePerTop: numVal(f.pricePerTop),
         minStockMeters: numVal(f.minStockMeters), notes: f.notes.value.trim(),
       };

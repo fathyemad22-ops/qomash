@@ -14,7 +14,7 @@ const diffText = (v) => (v === null ? '—' : v === 0 ? 'مظبوط' : `${v > 0 
 // صورة تقفيل اليوم وإرسالها لصاحب المكتب (من هنا ومن الخزنة)
 export async function openClosingSheet(day, cl) {
   const [invoices, payments, returns, expenses, moves] = await Promise.all(['salesInvoices', 'payments', 'returns', 'expenses', 'cashMoves'].map((n) => listAll(n)));
-  const d = dayClosing(day, { invoices, payments, returns, expenses });
+  const d = dayClosing(day, { invoices, payments, returns, expenses, cashMoves: moves });
   const s1 = cashSummary(moves, day, day, store.accounts);
   const text = fillTemplate(waSetting('waClosingText'), { ...officeVars(), 'التاريخ': ltrDate(day), 'المبيعات': fmtMoney(d.salesTotal), 'التحصيل': fmtMoney(d.collectTotal), 'المصاريف': fmtMoney(d.expensesTotal), 'حركة_الكاش': fmtMoney(s1.cashMove), 'صافي_الكاش': fmtMoney(s1.cashMove), 'رصيد_الدرج': fmtMoney(s1.cashBalance), 'الفرق': cl ? `${diffText(cl.totals.diff)}${cl.totals.diff ? ' ج' : ''}` : 'لسه ماتقفلش' });
   await openSendSheet({ title: `تقفيل يوم ${day}`, name: 'صاحب المكتب', phone: waSetting('waOwnerPhone'), text, fileName: `تقفيل-${day}.png`,

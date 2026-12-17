@@ -2,11 +2,13 @@ import { listAll, addExpense, cancelExpense, EXPENSE_CATS } from '../lib/db.js';
 import { exportSheet } from '../lib/excel.js';
 import { esc, busy, toast, numVal, today } from '../lib/ui.js';
 import { fmtMoney } from '../lib/units.js';
+import { transportPaid } from '../lib/reports.js';
 import { loadRefs, accountOptions, pickAccount, accountLabel } from '../lib/store.js';
 
 export async function render(root) {
   await loadRefs('accounts');
-  const all = (await listAll('expenses')).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at));
+  const all = (await listAll('expenses')).sort((a, b) => (b.date + (b.at || '')).localeCompare(a.date + (a.at || '')));
+  const moves = await listAll('cashMoves');
   const month = today().slice(0, 7);
   root.innerHTML = `
     <header class="page-head"><a class="btn" href="#/more">رجوع</a><h1>المصاريف</h1></header>
@@ -33,6 +35,10 @@ export async function render(root) {
     const tot = Object.values(by).reduce((a, b) => a + b, 0);
     root.querySelector('#cats').innerHTML = EXPENSE_CATS.filter((c) => by[c]).map((c) => `<div class="kv"><span>${c}</span><span>${fmtMoney(by[c] / 100)}</span></div>`).join('')
       + `<div class="kv total"><span>إجمالي الشهر</span><span>${fmtMoney(tot / 100)} ج</span></div>`;
+    // نقل المشتريات: مش مصروف (بيدخل في تكلفة المتر)، بس فلوسه خرجت من الخزنة — بيبان جنب المصاريف
+    const tr = m ? transportPaid(moves, `${m}-01`, `${m}-31`) : transportPaid(moves, '0000-00-00', '9999-12-31');
+    if (tr) root.querySelector('#cats').innerHTML += `<div class="kv" id="trRow"><span>نقل مشتريات (من فواتير الشراء — داخل في تكلفة البضاعة)</span><span>${fmtMoney(tr)}</span></div>
+      <div class="kv"><span>اللي خرج فعلاً (مصاريف + نقل)</span><span>${fmtMoney(Math.round(tot + tr * 100) / 100)} ج</span></div>`;
     root.querySelector('#list').innerHTML = rows.map((x) => `<div class="row-card">
       <div class="row-top"><b>${x.category}${x.note ? ` · ${esc(x.note)}` : ''}</b><b class="${x.status === 'cancelled' ? 'strike muted' : 'bad'}">${fmtMoney(x.amount)}</b></div>
       <div class="row-sub"><bdi dir="ltr">${x.date}</bdi> · ${esc(accountLabel(x))}${x.status === 'cancelled' ? ` · <span class="bad">ملغي: ${esc(x.cancelReason || '')}</span>` : ''}</div>
