@@ -5,6 +5,7 @@ export function render(root) {
   root.innerHTML = `
   <div class="auth-wrap">
     <div class="card">
+      <div class="brand" dir="ltr">Tex control</div>
       <h1>إعداد أول مرة</h1>
       <p class="muted">الصق إعداد Firebase مرة واحدة بس. هيتحفظ على الجهاز ده، وكل جهاز جديد هيطلبه أول مرة.</p>
       <label>إعداد Firebase (firebaseConfig)
