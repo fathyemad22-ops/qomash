@@ -1,0 +1,68 @@
+import { loadRefs, store, whName } from '../lib/store.js';
+import { saveItem, getOne, stockForItem, movesForItem } from '../lib/db.js';
+import { esc, busy, toast, numVal } from '../lib/ui.js';
+import { formatQty, fmtMoney, fmtNum, effectiveTopPrice } from '../lib/units.js';
+import { can } from '../lib/perms.js';
+
+const typeLabel = { in: 'إضافة', out: 'صرف', adjust: 'جرد', transfer: 'تحويل', return: 'مرتجع' };
+
+export async function render(root, [id]) {
+  const isNew = id === 'new';
+  const ro = !can('items.edit');
+  if (isNew && ro) { root.innerHTML = '<div class="card error">إضافة الأصناف للمدير والمحاسب بس</div>'; return; }
+  await loadRefs('warehouses', 'settings');
+  const it = isNew ? { code: '', name: '', category: '', topSize: Number(store.settings?.defaultTopSize) || 50, pricePerMeter: 0, pricePerTop: 0, minStockMeters: 0, notes: '' } : await getOne('items', id);
+  if (!it) { root.innerHTML = '<div class="card error">الصنف مش موجود</div>'; return; }
+  root.innerHTML = `
+    <header class="page-head"><a class="btn" href="#/items">رجوع</a><h1>${isNew ? 'صنف جديد' : esc(it.name)}</h1></header>
+    <form class="card form" id="f">
+      <div class="grid2">
+        <label>الكود<input name="code" value="${esc(it.code)}" required></label>
+        <label>التصنيف<input name="category" value="${esc(it.category || '')}"></label>
+      </div>
+      <label>الاسم<input name="name" value="${esc(it.name)}" required></label>
+      <div class="grid2">
+        <label>طول التوب الافتراضي (متر)<input name="topSize" inputmode="numeric" value="${it.topSize}"></label>
+        <label>الحد الأدنى (متر)<input name="minStockMeters" inputmode="decimal" value="${it.minStockMeters || 0}"></label>
+        <label>سعر المتر<input name="pricePerMeter" inputmode="decimal" value="${it.pricePerMeter}"></label>
+        <label>سعر التوب (اختياري)<input name="pricePerTop" inputmode="decimal" value="${it.pricePerTop || ''}" placeholder="فاضي = سعر المتر × المعامل"></label>
+      </div>
+      <div class="muted" id="topHint"></div>
+      <label>ملاحظات<textarea name="notes" rows="2">${esc(it.notes || '')}</textarea></label>
+      ${ro ? '' : '<button class="btn primary big" id="save">حفظ</button>'}
+    </form>
+    ${isNew ? '' : '<div id="extra"></div>'}`;
+  const f = root.querySelector('#f');
+  const hint = () => {
+    const ts = numVal(f.topSize), ppm = numVal(f.pricePerMeter), ppt = numVal(f.pricePerTop);
+    root.querySelector('#topHint').textContent = ts > 0 ? `سعر التوب المستخدم في البيع: ${fmtMoney(effectiveTopPrice(ppm, ppt, ts))} ج` : '';
+  };
+  f.oninput = hint; hint();
+  if (ro) f.querySelectorAll('input, textarea').forEach((el) => { el.disabled = true; });
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    busy(root.querySelector('#save'), async () => {
+      const data = {
+        code: f.code.value.trim(), name: f.name.value.trim(), category: f.category.value.trim(),
+        topSize: numVal(f.topSize), pricePerMeter: numVal(f.pricePerMeter), pricePerTop: numVal(f.pricePerTop),
+        minStockMeters: numVal(f.minStockMeters), notes: f.notes.value.trim(),
+      };
+      await saveItem(isNew ? null : id, data);
+      toast('اتحفظ الصنف');
+      location.hash = '#/items';
+    });
+  };
+  if (isNew) return;
+  const [stocks, moves] = await Promise.all([stockForItem(id), movesForItem(id)]);
+  root.querySelector('#extra').innerHTML = `
+    <div class="card"><h2>الرصيد</h2>
+      <div class="big-num">${formatQty(it.stockMeters || 0, it.topSize)}</div>
+      ${stocks.filter((s) => s.qtyMeters).map((s) => `<div class="kv"><span>${esc(whName(s.warehouseId))}</span><span>${formatQty(s.qtyMeters, it.topSize)}</span></div>`).join('')}
+      ${can('costs.view') ? `<div class="kv"><span>متوسط تكلفة المتر</span><span>${fmtMoney(it.avgCostPerMeter || 0)}</span></div>` : ''}
+      <a class="btn" href="#/tops?item=${id}">أرقام التوبات والفضلات</a>
+    </div>
+    <div class="card"><h2>آخر الحركات</h2>
+      ${moves.slice(0, 20).map((m) => `<div class="kv"><span><bdi dir="ltr">${m.date}</bdi> · ${typeLabel[m.type] || m.type} · ${esc(whName(m.warehouseId))}<br><small class="muted">${esc(m.note || '')}${m.docNo ? ` · مستند ${esc(m.docNo)}` : ''}${m.tops?.length ? ` · توب ${m.tops.map((t) => esc(t.no)).join('، ')}` : ''}</small></span>
+        <span class="${m.qtyMeters < 0 ? 'bad' : 'good'}" dir="ltr">${m.qtyMeters > 0 ? '+' : ''}${fmtNum(m.qtyMeters)} م</span></div>`).join('') || '<div class="empty">مفيش حركات</div>'}
+    </div>`;
+}

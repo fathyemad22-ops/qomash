@@ -1,0 +1,61 @@
+import { listAll, addExpense, cancelExpense, EXPENSE_CATS } from '../lib/db.js';
+import { exportSheet } from '../lib/excel.js';
+import { esc, busy, toast, numVal, today } from '../lib/ui.js';
+import { fmtMoney } from '../lib/units.js';
+import { loadRefs, accountOptions, pickAccount, accountLabel } from '../lib/store.js';
+
+export async function render(root) {
+  await loadRefs('accounts');
+  const all = (await listAll('expenses')).sort((a, b) => (b.date + b.at).localeCompare(a.date + a.at));
+  const month = today().slice(0, 7);
+  root.innerHTML = `
+    <header class="page-head"><a class="btn" href="#/more">رجوع</a><h1>المصاريف</h1></header>
+    <form class="card form post-only" id="f">
+      <div class="grid2">
+        <label>التصنيف<select name="category">${EXPENSE_CATS.map((c) => `<option>${c}</option>`).join('')}</select></label>
+        <label>المبلغ<input name="amount" inputmode="decimal" placeholder="0.00"></label>
+        <label>التاريخ<input type="date" name="date" value="${today()}"></label>
+        <label>طريقة الدفع<select name="method">${accountOptions()}</select></label>
+      </div>
+      <label>ملاحظة<input name="note"></label>
+      <button class="btn primary big post-btn" id="save">تسجيل المصروف</button>
+    </form>
+    <div class="card"><label>الشهر<input type="month" id="m" value="${month}"></label><div id="cats"></div>
+      <button class="btn" id="xl">تصدير إكسل</button></div>
+    <div id="list" class="list"></div>`;
+  let rows = [];
+  const draw = () => {
+    const m = root.querySelector('#m').value;
+    rows = all.filter((x) => !m || x.date.startsWith(m));
+    const active = rows.filter((x) => x.status !== 'cancelled');
+    const by = Object.fromEntries(EXPENSE_CATS.map((c) => [c, 0]));
+    active.forEach((x) => { by[x.category] += Math.round(x.amount * 100); });
+    const tot = Object.values(by).reduce((a, b) => a + b, 0);
+    root.querySelector('#cats').innerHTML = EXPENSE_CATS.filter((c) => by[c]).map((c) => `<div class="kv"><span>${c}</span><span>${fmtMoney(by[c] / 100)}</span></div>`).join('')
+      + `<div class="kv total"><span>إجمالي الشهر</span><span>${fmtMoney(tot / 100)} ج</span></div>`;
+    root.querySelector('#list').innerHTML = rows.map((x) => `<div class="row-card">
+      <div class="row-top"><b>${x.category}${x.note ? ` · ${esc(x.note)}` : ''}</b><b class="${x.status === 'cancelled' ? 'strike muted' : 'bad'}">${fmtMoney(x.amount)}</b></div>
+      <div class="row-sub"><bdi dir="ltr">${x.date}</bdi> · ${esc(accountLabel(x))}${x.status === 'cancelled' ? ` · <span class="bad">ملغي: ${esc(x.cancelReason || '')}</span>` : ''}</div>
+      ${x.status !== 'cancelled' ? `<button class="btn small danger post-btn" data-cancel="${x.id}">إلغاء</button>` : ''}
+    </div>`).join('') || '<div class="empty">مفيش مصاريف في الشهر ده</div>';
+  };
+  root.querySelector('#m').onchange = draw;
+  const f = root.querySelector('#f');
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    busy(root.querySelector('#save'), async () => {
+      await addExpense({ category: f.category.value, amount: numVal(f.amount), ...pickAccount(f.method.value), date: f.date.value, note: f.note.value.trim() });
+      toast('اتسجل المصروف'); render(root);
+    });
+  };
+  root.querySelector('#list').onclick = (e) => {
+    const id = e.target.dataset.cancel; if (!id) return;
+    const reason = prompt('سبب إلغاء المصروف؟ (المبلغ هيرجع الخزنة)');
+    if (reason === null) return;
+    busy(e.target, async () => { await cancelExpense(id, reason.trim()); toast('اتلغى المصروف'); render(root); });
+  };
+  root.querySelector('#xl').onclick = (e) => busy(e.target, () => exportSheet(`المصاريف ${root.querySelector('#m').value}`, 'المصاريف',
+    ['التاريخ', 'التصنيف', 'المبلغ', 'الطريقة', 'ملاحظة', 'الحالة'],
+    rows.map((x) => [x.date, x.category, x.amount, accountLabel(x), x.note, x.status === 'cancelled' ? 'ملغي' : ''])));
+  draw();
+}
