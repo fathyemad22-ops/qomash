@@ -1,0 +1,108 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /offices/{officeId} {
+      function signedIn() { return request.auth != null; }
+      function userDoc() { return /databases/$(database)/documents/offices/$(officeId)/users/$(request.auth.uid); }
+      function role() { return get(userDoc()).data.role; }
+      // عضو = مسجّل دخول وله ملف مستخدم في المكتب بدور فعّال
+      function member() { return signedIn() && exists(userDoc()) && role() in ['manager', 'accountant', 'sales']; }
+      function acc() { return member() && role() in ['manager', 'accountant']; }
+      function mgr() { return member() && role() == 'manager'; }
+      function email() { return request.auth.token.email.lower(); }
+      function ownerPath() { return /databases/$(database)/documents/offices/$(officeId)/meta/owner; }
+      function onlyKeys(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+      // المستخدمين: المدير بس اللي يضيف ويعدّل. المستخدم الجديد يقدر يعمل ملفه بس لو المدير عامله دعوة بنفس الدور،
+      // أو لو هو أول مستخدم في المكتب خالص (بيتسجل مدير ومعاه meta/owner في نفس العملية)
+      match /users/{uid} {
+        allow read: if member() || (signedIn() && uid == request.auth.uid);
+        allow create: if mgr()
+          || (signedIn() && uid == request.auth.uid
+              && exists(/databases/$(database)/documents/offices/$(officeId)/invites/$(email()))
+              && get(/databases/$(database)/documents/offices/$(officeId)/invites/$(email())).data.role == request.resource.data.role)
+          || (signedIn() && uid == request.auth.uid && request.resource.data.role == 'manager'
+              && !exists(ownerPath()) && existsAfter(ownerPath()) && getAfter(ownerPath()).data.uid == request.auth.uid);
+        allow update, delete: if mgr();
+      }
+      match /invites/{em} {
+        allow read: if mgr() || (signedIn() && em == email());
+        allow write: if mgr();
+      }
+
+      match /meta/{docId} {
+        allow read: if member() || (signedIn() && docId == 'owner');
+        // owner: بيتعمل مرة واحدة ومبيتغيرش
+        allow create: if docId == 'owner' && signedIn() && request.resource.data.uid == request.auth.uid
+          && (mgr() || (existsAfter(userDoc()) && getAfter(userDoc()).data.role == 'manager'));
+        allow create, update: if docId == 'counters' && member();
+        allow create, update: if docId == 'settings' && mgr();
+        allow create, update: if docId == 'demo' && acc();
+        allow update: if docId != 'owner' && mgr();
+        allow delete: if docId != 'owner' && mgr();
+      }
+
+      // سجل التغييرات: كل عضو بيضيف باسمه بس، ومحدش يعدّل أو يمسح غير المدير (عشان الاسترجاع)
+      match /auditLog/{id} {
+        allow read: if acc();
+        allow create: if member() && request.resource.data.userId == request.auth.uid;
+        allow update, delete: if mgr();
+      }
+
+      // الأصناف: المحاسب والمدير يضيفوا ويعدّلوا. المبيعات تقدر تحدّث حقول الرصيد بس (من الترحيل)
+      match /items/{id} {
+        allow read: if member();
+        allow create: if acc();
+        allow update: if acc() || (member() && onlyKeys(['stockMeters', 'lastMoveAt', 'avgCostPerMeter']));
+        allow delete: if mgr();
+      }
+      match /itemCodes/{id} {
+        allow read: if member();
+        allow create, update, delete: if acc();
+      }
+      match /warehouses/{id} {
+        allow read: if member();
+        allow create, update: if acc();
+        allow delete: if mgr();
+      }
+      match /customers/{id} {
+        allow read: if member();
+        allow create: if member();
+        allow update: if acc() || (member() && onlyKeys(['name', 'phone', 'address', 'notes']));
+        allow delete: if mgr();
+      }
+      // المشتريات والموردين والمصاريف والمرتجعات: المحاسب والمدير بس
+      match /purchaseInvoices/{id} { allow read, create, update: if acc(); allow delete: if mgr(); }
+      match /suppliers/{id} { allow read, create, update: if acc(); allow delete: if mgr(); }
+      match /expenses/{id} { allow read, create, update: if acc(); allow delete: if mgr(); }
+      match /returns/{id} { allow read: if member(); allow create, update: if acc(); allow delete: if mgr(); }
+
+      // البيع والمخزون والدفعات والخزنة: كل الأعضاء (البيع بيكتب فيهم وقت الترحيل)، والمسح للمدير بس
+      match /salesInvoices/{id} { allow read, create, update: if member(); allow delete: if mgr(); }
+      match /stock/{id} { allow read, create, update: if member(); allow delete: if mgr(); }
+      // التوبات: كل عضو بيحدّث الطول وقت البيع، والمسح للمدير بس (إعادة الضبط والاسترجاع)
+      match /tops/{id} { allow read, create, update: if member(); allow delete: if mgr(); }
+      match /stockMoves/{id} { allow read, create: if member(); allow update, delete: if mgr(); }
+      match /payments/{id} { allow read, create, update: if member(); allow delete: if mgr(); }
+      match /cashMoves/{id} { allow read, create, update: if member(); allow delete: if mgr(); }
+      // تذكيرات الواتساب: سجل بس (بيتضاف عليه)، والمسح للمدير (إعادة الضبط والاسترجاع)
+      match /reminders/{id} { allow read, create: if member(); allow update, delete: if mgr(); }
+      // الحسابات (كاش/فودافون/بنك): الكل بيقرا (خانة الحساب في الفواتير)، والتعديل للمدير
+      match /accounts/{id} { allow read: if member(); allow create, update, delete: if mgr(); }
+      // التحويل بين الحسابات وتقفيل اليوم: المحاسب والمدير
+      match /transfers/{id} { allow read, create, update: if acc(); allow delete: if mgr(); }
+      match /closings/{id} { allow read, create, update: if acc(); allow delete: if mgr(); }
+      // قيود يدوية على حساب العميل/المورد: الكل بيقرا (بتدخل في رصيد العميل)، والتسجيل للمحاسب والمدير
+      match /adjustments/{id} { allow read: if member(); allow create, update: if acc(); allow delete: if mgr(); }
+      // الحساب السريع: ناس مش عملاء ولا موردين وقيودهم
+      match /quickPeople/{id} { allow read, create, update: if acc(); allow delete: if mgr(); }
+      match /quickEntries/{id} { allow read, create, update: if acc(); allow delete: if mgr(); }
+    }
+
+    // أي حاجة تانية ممنوعة
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
