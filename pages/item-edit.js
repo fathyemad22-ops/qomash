@@ -1,7 +1,7 @@
 import { loadRefs, store, whName } from '../lib/store.js';
 import { saveItem, getOne, stockForItem, movesForItem } from '../lib/db.js';
 import { esc, busy, toast, numVal } from '../lib/ui.js';
-import { formatQty, fmtMoney, fmtNum, effectiveTopPrice } from '../lib/units.js';
+import { formatQty, fmtMoney, fmtNum, effectiveTopPrice, topPriceMismatch, topMismatchText } from '../lib/units.js';
 import { can } from '../lib/perms.js';
 
 const typeLabel = { in: 'إضافة', out: 'صرف', adjust: 'جرد', transfer: 'تحويل', return: 'مرتجع' };
@@ -33,6 +33,7 @@ export async function render(root, [id]) {
         <label>سعر التوب (اختياري)<input name="pricePerTop" inputmode="decimal" value="${it.pricePerTop || ''}" placeholder="فاضي = سعر المتر × المعامل"></label>
       </div>
       <div class="muted" id="topHint"></div>
+      <div class="card warn" id="topWarn" hidden><span></span> ${ro ? '' : '<button type="button" class="btn small" id="topFix"></button>'}</div>
       <label>ملاحظات<textarea name="notes" rows="2">${esc(it.notes || '')}</textarea></label>
       ${ro ? '' : '<button class="btn primary big" id="save">حفظ</button>'}
     </form>
@@ -41,8 +42,18 @@ export async function render(root, [id]) {
   const hint = () => {
     const ts = numVal(f.topSize), ppm = numVal(f.pricePerMeter), ppt = numVal(f.pricePerTop);
     root.querySelector('#topHint').textContent = ts > 0 ? `سعر التوب المستخدم في البيع: ${fmtMoney(effectiveTopPrice(ppm, ppt, ts))} ج` : '';
+    const mm = ts > 0 ? topPriceMismatch({ pricePerMeter: ppm, pricePerTop: ppt, topSize: ts }) : null;
+    const w = root.querySelector('#topWarn');
+    w.hidden = !mm;
+    if (mm) {
+      w.querySelector('span').textContent = `⚠ ${topMismatchText(mm, ts)}.`;
+      const fx = w.querySelector('#topFix'); if (fx) fx.textContent = `حدّث سعر التوب لـ ${fmtMoney(mm.computed)}`;
+    }
   };
   f.oninput = hint; hint();
+  // «حدّث سعر التوب»: بيحط المتر × الطول في الخانة؛ بيتحفظ بزرار حفظ زي أي تعديل
+  const fx = root.querySelector('#topFix');
+  if (fx) fx.onclick = () => { const mm = topPriceMismatch({ pricePerMeter: numVal(f.pricePerMeter), pricePerTop: numVal(f.pricePerTop), topSize: numVal(f.topSize) }); if (mm) { f.pricePerTop.value = mm.computed; hint(); } };
   if (ro) f.querySelectorAll('input, textarea').forEach((el) => { el.disabled = true; });
   f.onsubmit = (e) => {
     e.preventDefault();

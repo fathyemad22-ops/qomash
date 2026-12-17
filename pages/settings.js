@@ -1,3 +1,4 @@
+import { LIST_LABELS, listSetting, parseList } from '../lib/lists.js';
 import { loadRefs, store } from '../lib/store.js';
 import { saveSettings, saveWarehouse, saveItem, addStockMove, saveCustomer, saveSupplier, getOne, requireOnline, backupAll } from '../lib/db.js';
 import { downloadBackup, currentCounts, wipeOffice, WIPE_COLLECTIONS } from '../lib/backup.js';
@@ -28,6 +29,9 @@ export async function render(root) {
       <small class="muted">التوب اللي يفضل فيه أقل من كده بعد البيع بيتعلّم "فضلة" ويتعرض لوحده، وتقدر تحطله سعر أقل. رقمه مبيتغيرش.</small>
       <label>طول التوب الافتراضي للأصناف الجديدة (متر)<input name="defaultTopSize" inputmode="numeric" value="${s.defaultTopSize ?? 50}"></label>
       <label>العملة<input value="جنيه مصري (EGP)" disabled></label>
+      <h2>القوائم</h2>
+      ${Object.entries(LIST_LABELS).map(([k, l]) => `<label>${l} — اختيار في كل سطر<textarea name="${k}" rows="4">${esc(listSetting(s, k).join('\n'))}</textarea></label>`).join('')}
+      <small class="muted">الاختيار اللي تشيله من هنا مش بيتشال من المستندات القديمة اللي اتسجلت بيه.</small>
       <h2>سياسة الآجل والأقساط (الافتراضي لكل العملاء)</h2>
       <div class="grid2">
         <label>حد الائتمان (ج)<input name="defaultCreditLimit" inputmode="decimal" value="${s.defaultCreditLimit ?? CREDIT_DEFAULTS.defaultCreditLimit}"></label>
@@ -78,6 +82,11 @@ export async function render(root) {
       const dts = Number(f.defaultTopSize.value);
       if (!Number.isInteger(dts) || dts <= 0) throw new AppError('طول التوب الافتراضي لازم يكون رقم صحيح أكبر من صفر (مثلاً 50)');
       data.remnantMeters = rem; data.defaultTopSize = dts;
+      for (const [k, l] of Object.entries(LIST_LABELS)) {
+        const v = parseList(f[k].value);
+        if (!v.length) throw new AppError(`${l}: اكتب اختيار واحد على الأقل`);
+        data[k] = v;
+      }
       const money = (name, label) => { const v = Number(f[name].value.trim() || 0); if (!Number.isFinite(v) || v < 0 || Math.abs(Math.round(v * 100) / 100 - v) > 1e-9) throw new AppError(`${label} لازم رقم صفر أو أكبر بحد أقصى منزلتين`); return v; };
       data.defaultCreditLimit = money('defaultCreditLimit', 'حد الائتمان الافتراضي');
       data.defaultDownPct = money('defaultDownPct', 'المقدم الأدنى');

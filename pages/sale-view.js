@@ -28,7 +28,7 @@ export async function render(root, [id]) {
       ${x.replacedById ? `<div class="kv"><span>اتعدلت بـ</span><a href="#/sale/${x.replacedById}">فتح الجديدة</a></div>` : ''}
     </div>
     ${x.lines.map((l, i) => `<div class="card">
-      <div class="row-top"><b>${i + 1}. ${esc(l.itemName)}</b><span class="code">${esc(l.itemCode)}</span></div>
+      <div class="row-top"><b>${i + 1}. ${esc(l.itemName)}${l.grade ? ` <span class="chip" data-grade>${esc(l.grade)}</span>` : ''}</b><span class="code">${esc(l.itemCode)}</span></div>
       <div class="kv"><span>الكمية</span><span>${formatEntered(l.tops, l.meters)} (${fmtNum(l.qtyMeters)} متر · التوب ${l.topSize} م)</span></div>
       ${l.picks?.length ? `<div class="kv"><span>أرقام التوب</span><span class="top-nos">${esc(picksText(l.picks))}</span></div>` : l.topNos?.length ? `<div class="kv"><span>توبات مختارة</span><span class="top-nos">${esc(l.topNos.join('، '))}</span></div>` : ''}
       ${lineParts(l).nDef ? `<div class="kv"><span>${lineParts(l).nDef} توب × ${fmtMoney(l.pricePerTop)}</span><span>${fmtMoney(lineParts(l).nDef * l.pricePerTop)}</span></div>` : ''}
@@ -36,10 +36,12 @@ export async function render(root, [id]) {
       ${l.lineDiscount ? `<div class="kv"><span>خصم</span><span>${fmtMoney(l.lineDiscount)}</span></div>` : ''}
       ${x.returnedLines?.[i]?.qtyMeters ? `<div class="kv"><span>اترجع</span><span class="bad">${fmtNum(x.returnedLines[i].qtyMeters)} متر · ${fmtMoney(x.returnedLines[i].amount)}</span></div>` : ''}
       <div class="kv total"><span>الإجمالي</span><span>${fmtMoney(l.lineTotal)}</span></div></div>`).join('')}
+    ${(x.extras || []).length ? `<div class="card" id="extrasView"><h2>سطور حرة</h2>${x.extras.map((e) => `<div class="kv"><span>${esc(e.text)}</span><span>${fmtMoney(e.amount)}</span></div>`).join('')}</div>` : ''}
     <div class="card">
       <div class="kv"><span>إجمالي البنود</span><span>${fmtMoney(x.subtotal)}</span></div>
       ${x.invoiceDiscount ? `<div class="kv"><span>خصم إجمالي</span><span>${fmtMoney(x.invoiceDiscount)}</span></div>` : ''}
       ${x.tax ? `<div class="kv"><span>ضريبة ${x.taxRate}%</span><span>${fmtMoney(x.tax)}</span></div>` : ''}
+      ${x.shipping ? `<div class="kv"><span>شحن / مشال</span><span>${fmtMoney(x.shipping)}</span></div>` : ''}
       <div class="kv total"><span>الإجمالي</span><span>${fmtMoney(x.total)} ج</span></div>
       <div class="kv"><span>المدفوع (${m[x.payMethod] || ''})</span><span>${fmtMoney(x.paid)}</span></div>
       <div class="kv"><span>المتبقي</span><span class="${x.remaining > 0 ? 'bad' : ''}">${fmtMoney(x.remaining)} ج</span></div>

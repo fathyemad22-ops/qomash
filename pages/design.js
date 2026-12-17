@@ -2,7 +2,7 @@
 import { loadRefs, store } from '../lib/store.js';
 import { applyDesignPrice } from '../lib/db.js';
 import { esc, busy, toast, numVal } from '../lib/ui.js';
-import { fmtMoney, formatQty, fmtNum, effectiveTopPrice } from '../lib/units.js';
+import { fmtMoney, formatQty, fmtNum, effectiveTopPrice, topPriceMismatch } from '../lib/units.js';
 import { can } from '../lib/perms.js';
 import { designItems } from '../lib/designs.js';
 
@@ -24,7 +24,8 @@ export async function render(root) {
     </div>
     <div class="list" id="colors">${items.map((i) => `<a class="row-card" href="#/item/${i.id}">
       <div class="row-top"><b>${esc(i.color || i.name)}</b><span class="code">${esc(i.code)}</span></div>
-      <div class="row-top"><span>${formatQty(i.stockMeters || 0, i.topSize)}</span><span>المتر ${fmtMoney(i.pricePerMeter)} · التوب ${fmtMoney(effectiveTopPrice(i.pricePerMeter, i.pricePerTop, i.topSize))}</span></div></a>`).join('')}</div>
+      <div class="row-top"><span>${formatQty(i.stockMeters || 0, i.topSize)}</span><span>المتر ${fmtMoney(i.pricePerMeter)} · التوب ${fmtMoney(effectiveTopPrice(i.pricePerMeter, i.pricePerTop, i.topSize))}</span></div>
+      ${topPriceMismatch(i) ? `<div class="row-sub bad" data-topwarn>⚠ سعر التوب ${fmtMoney(topPriceMismatch(i).stored)} ≠ المتر × ${i.topSize} = ${fmtMoney(topPriceMismatch(i).computed)}</div>` : ''}</a>`).join('')}</div>
     ${can('items.edit') ? `<form class="card form post-only" id="pf">
       <h2>سعر واحد لكل الألوان</h2>
       <div class="grid2">

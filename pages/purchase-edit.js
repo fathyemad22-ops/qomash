@@ -1,12 +1,13 @@
 import { loadRefs, store, itemsById, accountOptions, pickAccount } from '../lib/store.js';
-import { buildPurchase, savePurchaseDraft, postPurchase, getOne, listAll, netCostPerMeter, transportPerMeter } from '../lib/db.js';
+import { buildPurchase, savePurchaseDraft, postPurchase, getOne, listAll, netCostPerMeter, transportPerMeter, saveItem } from '../lib/db.js';
+import { can } from '../lib/perms.js';
 import { esc, busy, toast, numVal, today, AppError } from '../lib/ui.js';
 import { calcLine, fmtMoney, effectiveTopPrice } from '../lib/units.js';
 import { itemOptions, findItem } from './stock.js';
 import { incomingHtml, readIncoming, qtySumText } from '../lib/topsui.js';
 
 export async function render(root, [id]) {
-  await loadRefs('items', 'warehouses', 'accounts');
+  await loadRefs('items', 'warehouses', 'accounts', 'settings');
   const suppliers = (await listAll('suppliers')).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   let src = null, replacesId = null, draftId = null;
   if (id) {
@@ -46,6 +47,7 @@ export async function render(root, [id]) {
         </div>
       </div>
       <datalist id="itemsList">${itemOptions()}</datalist>
+      <datalist id="matList">${[...new Set(store.items.map((x) => x.category).filter(Boolean))].map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
       <div id="lines"></div>
       <button type="button" class="btn big wide" id="addLine">+ بند</button>
       <div class="card">
@@ -76,6 +78,18 @@ export async function render(root, [id]) {
     return `<div class="card line" data-i="${i}">
       <div class="row-top"><b>بند ${i + 1}</b><button type="button" class="btn small danger" data-del="${i}">حذف البند</button></div>
       <label>الصنف<input data-k="item" list="itemsList" value="${it ? `${esc(it.code)} — ${esc(it.name)}` : ''}" placeholder="اكتب الكود أو الاسم" autocomplete="off"></label>
+      ${!it && can('items.edit') ? `<button type="button" class="btn small" data-newitem="${i}">+ صنف جديد مش في القايمة</button>
+      <div class="card new-item" data-nif hidden>
+        <b>صنف جديد</b>
+        <div class="grid2">
+          <label>الكود<input data-n="code"></label>
+          <label>الاسم<input data-n="name"></label>
+          <label>الخامة (التصنيف)<input data-n="category" list="matList"></label>
+          <label>طول التوب (متر)<input data-n="topSize" inputmode="numeric" value="${Number(store.settings?.defaultTopSize) || 50}"></label>
+          <label>سعر بيع المتر<input data-n="pricePerMeter" inputmode="decimal"></label>
+        </div>
+        <button type="button" class="btn primary" data-nisave="${i}">حفظ الصنف واستخدمه في البند</button>
+      </div>` : ''}
       <div class="grid2">
         <label>توب${it ? ` (${it.topSize} م)` : ''}<input data-k="tops" inputmode="numeric" value="${l.tops || ''}" placeholder="0"></label>
         <label>متر<input data-k="meters" inputmode="decimal" value="${l.meters || ''}" placeholder="0.00"></label>
@@ -159,7 +173,32 @@ export async function render(root, [id]) {
     }
     updLine(i); totals();
   };
-  linesBox.onclick = (e) => { if (e.target.dataset.del != null) { form.lines.splice(+e.target.dataset.del, 1); drawLines(); } };
+  linesBox.onclick = (e) => {
+    if (e.target.dataset.del != null) { form.lines.splice(+e.target.dataset.del, 1); drawLines(); return; }
+    if (e.target.dataset.newitem != null) {
+      const el = e.target.closest('[data-i]'), nf = el.querySelector('[data-nif]');
+      nf.hidden = false; e.target.hidden = true;
+      // اللي اتكتب في خانة الصنف ومش لاقي صنف: بيتحط اسم مبدئي
+      const typed = el.querySelector('[data-k="item"]').value.trim();
+      if (typed && !nf.querySelector('[data-n="name"]').value) nf.querySelector('[data-n="name"]').value = typed;
+      nf.querySelector('[data-n="code"]').focus();
+      return;
+    }
+    if (e.target.dataset.nisave != null) {
+      const i = +e.target.dataset.nisave, nf = e.target.closest('[data-nif]'), v = (k) => nf.querySelector(`[data-n="${k}"]`);
+      busy(e.target, async () => {
+        const data = { code: v('code').value.trim(), name: v('name').value.trim(), category: v('category').value.trim(), design: '', color: '', topSize: numVal(v('topSize')), pricePerMeter: numVal(v('pricePerMeter')), pricePerTop: 0, minStockMeters: 0, notes: '' };
+        const nid = await saveItem(null, data);
+        const it = await getOne('items', nid);
+        store.items.push(it); byId.set(nid, it);
+        root.querySelector('#itemsList').innerHTML = itemOptions();
+        Object.assign(form.lines[i], { itemId: nid, costPerMeter: 0, costPerTop: 0, topManual: false, topNos: [], topLens: [], looseNo: '' });
+        toast(`اتضاف الصنف ${it.code} — ${it.name}`);
+        drawLines();
+        linesBox.querySelector(`[data-i="${i}"] [data-k="tops"]`).focus();
+      });
+    }
+  };
   root.querySelector('#addLine').onclick = () => {
     form.lines.push({ itemId: null, tops: 0, meters: 0, costPerMeter: 0, costPerTop: 0, lineDiscount: 0 });
     drawLines();

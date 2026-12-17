@@ -2,7 +2,7 @@ import { loadRefs, store } from '../lib/store.js';
 import { esc, busy, today } from '../lib/ui.js';
 import { exportSheet } from '../lib/excel.js';
 import { can } from '../lib/perms.js';
-import { formatQty, fmtMoney, fmtNum, effectiveTopPrice } from '../lib/units.js';
+import { formatQty, fmtMoney, fmtNum, effectiveTopPrice, topPriceMismatch } from '../lib/units.js';
 import { groupItems } from '../lib/designs.js';
 
 export async function render(root) {
@@ -26,6 +26,7 @@ export async function render(root) {
         <div class="row-top"><span class="${isLow ? 'bad' : ''}">${formatQty(i.stockMeters || 0, i.topSize)}${isLow ? ' · تحت الحد' : ''}</span></div>
         <div class="row-sub">المتر ${fmtMoney(i.pricePerMeter)} · التوب ${fmtMoney(effectiveTopPrice(i.pricePerMeter, i.pricePerTop, i.topSize))}${Number(i.pricePerTop) > 0 ? '' : ' (محسوب)'}
           · آخر حركة ${i.lastMoveAt ? i.lastMoveAt.slice(0, 10) : '—'}</div>
+        ${topPriceMismatch(i) ? `<div class="row-sub bad" data-topwarn>⚠ سعر التوب ${fmtMoney(topPriceMismatch(i).stored)} ≠ المتر × ${i.topSize} = ${fmtMoney(topPriceMismatch(i).computed)}</div>` : ''}
       </a>`;
     };
     const dq = (m, d) => `#/design?m=${encodeURIComponent(m)}&d=${encodeURIComponent(d)}`;
