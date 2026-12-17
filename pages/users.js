@@ -14,7 +14,7 @@ export async function render(root) {
   const pending = invites.filter((i) => !users.some((u) => u.email === i.id));
   root.innerHTML = `
     <header class="page-head"><a class="btn" href="#/more">رجوع</a><h1>المستخدمين والصلاحيات</h1></header>
-    <div class="card"><h2>الصلاحيات</h2>${Object.entries(DESC).map(([k, d]) => `<div class="kv"><b>${ROLES[k]}</b><span class="muted">${d}</span></div>`).join('')}</div>
+    <div class="card"><h2>الصلاحيات</h2>${Object.entries(DESC).map(([k, d]) => `<div class="kv"><b>${ROLES[k]}</b><span class="muted wrap">${d}</span></div>`).join('')}</div>
     <div class="card"><h2>المستخدمين (${users.length})</h2>
       ${users.map((u) => `<div class="row-card" data-user="${esc(u.id)}"><div><b>${esc(u.name || u.email)}</b>${u.id === me.uid ? ' <span class="chip">إنت</span>' : ''}<div class="muted" dir="ltr">${esc(u.email || '')}</div></div>
         <div class="grid2">${roleSelect('role', u.role, true)}<button class="btn small" data-save="${esc(u.id)}">حفظ</button></div></div>`).join('')}

@@ -1,6 +1,7 @@
 import { ACCOUNT_TYPES } from '../lib/accounts.js';
 import { loadRefs, store, itemsById, whName, accountOptions, pickAccount } from '../lib/store.js';
-import { buildInvoice, saveDraft, postInvoice, getOne, quickAddCustomer, stockForItem, availTops } from '../lib/db.js';
+import { buildInvoice, saveDraft, postInvoice, getOne, listAll, quickAddCustomer, stockForItem, availTops } from '../lib/db.js';
+import { listSetting } from '../lib/lists.js';
 import { pickerHtml, pickerEvent, remnantPrice, qtySumText, countText } from '../lib/topsui.js';
 import { esc, busy, toast, numVal, today, AppError } from '../lib/ui.js';
 import { calcLine, calcInvoice, fmtMoney, formatQty, effectiveTopPrice } from '../lib/units.js';
@@ -24,11 +25,26 @@ export async function render(root, [id]) {
     } else draftId = id;
   }
   const byId = itemsById();
+  const grades = listSetting(store.settings, 'lineGrades');
+  // آخر سعر خده العميل في الصنف: من فواتيره المرحّلة (من غير الفاتورة اللي بتتعدل)
+  const sales = (await listAll('salesInvoices')).filter((x) => x.status === 'posted' && x.id !== replacesId);
+  const lastPrice = (customerId, itemId) => {
+    if (!customerId || customerId === 'cash' || !itemId) return null;
+    let best = null;
+    for (const x of sales) {
+      if (x.customerId !== customerId) continue;
+      const l = x.lines.find((y) => y.itemId === itemId); if (!l) continue;
+      const k = `${x.date}|${x.postedAt || ''}`;
+      if (!best || k > best.k) best = { k, ppm: l.pricePerMeter, ppt: l.pricePerTop, number: x.number, date: x.date };
+    }
+    return best;
+  };
   const form = src ? {
     date: src.date, customerId: src.customerId, warehouseId: src.warehouseId, invoiceDiscount: src.invoiceDiscount, taxRate: src.taxRate || 0,
     paid: src.paid, payMethod: src.payMethod || 'cash', payAccount: src.payAccount || src.payMethod || 'cash', note: src.note || '', createdAt: src.createdAt,
-    lines: src.lines.map((l) => ({ itemId: l.itemId, tops: l.tops || 0, meters: l.meters || 0, pricePerMeter: l.pricePerMeter, pricePerTop: l.pricePerTop, lineDiscount: l.lineDiscount, topNos: l.topNos || [], topLens: l.topLens || [], cutFrom: l.cutFrom || '' })),
-  } : { date: today(), customerId: new URLSearchParams(location.hash.split('?')[1] || '').get('c') || 'cash', warehouseId: 'main', invoiceDiscount: 0, taxRate: 0, paid: 0, payMethod: 'cash', payAccount: 'cash', note: '', lines: [] };
+    lines: src.lines.map((l) => ({ itemId: l.itemId, tops: l.tops || 0, meters: l.meters || 0, pricePerMeter: l.pricePerMeter, pricePerTop: l.pricePerTop, lineDiscount: l.lineDiscount, topNos: l.topNos || [], topLens: l.topLens || [], cutFrom: l.cutFrom || '', grade: l.grade || '' })),
+    extras: (src.extras || []).map((e) => ({ ...e })), shipping: src.shipping || 0,
+  } : { extras: [], shipping: 0, date: today(), customerId: new URLSearchParams(location.hash.split('?')[1] || '').get('c') || 'cash', warehouseId: 'main', invoiceDiscount: 0, taxRate: 0, paid: 0, payMethod: 'cash', payAccount: 'cash', note: '', lines: [] };
   const stockCache = new Map();
   // التوبات المتاحة لكل صنف (+ توبات الفاتورة الأصلية في التعديل لأنها هترجع المخزن)
   const topsCache = new Map();
@@ -68,10 +84,13 @@ export async function render(root, [id]) {
       <datalist id="itemsList">${itemOptions()}</datalist>
       <div id="lines"></div>
       <button type="button" class="btn big wide" id="addLine">+ بند</button>
+      <div id="extras"></div>
+      <button type="button" class="btn wide" id="addExtra">+ سطر كتابة حرة (من غير صنف)</button>
       <div class="card">
         <div class="grid2">
           <label>خصم إجمالي<input name="invoiceDiscount" inputmode="decimal" value="${form.invoiceDiscount || ''}" placeholder="0"></label>
           <label>ضريبة %<input name="taxRate" inputmode="decimal" value="${form.taxRate || ''}" placeholder="0"></label>
+          <label>شحن / مشال<input name="shipping" inputmode="decimal" value="${form.shipping || ''}" placeholder="0"></label>
         </div>
         <div class="totals" id="totals"></div>
         <div class="grid2">
@@ -104,11 +123,22 @@ export async function render(root, [id]) {
         <label>سعر المتر<input data-k="pricePerMeter" inputmode="decimal" value="${it ? l.pricePerMeter : ''}"></label>
         <label>سعر التوب<input data-k="pricePerTop" inputmode="decimal" value="${it ? l.pricePerTop : ''}"></label>
         <label>خصم البند<input data-k="lineDiscount" inputmode="decimal" value="${l.lineDiscount || ''}" placeholder="0"></label>
+        <label>الدرجة<select data-k="grade"><option value="">—</option>${grades.concat(l.grade && !grades.includes(l.grade) ? [l.grade] : []).map((g) => `<option ${g === l.grade ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></label>
         <div class="line-total" data-total></div>
       </div>
+      <div class="muted" data-last></div>
       <div data-tops></div>
     </div>`;
   };
+  const extrasBox = root.querySelector('#extras');
+  const drawExtras = () => {
+    extrasBox.innerHTML = form.extras.map((e, j) => `<div class="card line" data-j="${j}">
+      <div class="row-top"><b>سطر حر ${j + 1}</b><button type="button" class="btn small danger" data-xdel="${j}">حذف</button></div>
+      <div class="grid2"><label>البيان<input data-x="text" value="${esc(e.text || '')}" placeholder="مثال: قص وتغليف"></label><label>المبلغ<input data-x="amount" inputmode="decimal" value="${e.amount || ''}" placeholder="0"></label></div>
+    </div>`).join('');
+  };
+  extrasBox.oninput = (e) => { const el = e.target.closest('[data-j]'); if (!el || !e.target.dataset.x) return; const x = form.extras[+el.dataset.j]; x[e.target.dataset.x] = e.target.dataset.x === 'amount' ? numVal(e.target) : e.target.value; totals(); };
+  extrasBox.onclick = (e) => { if (e.target.dataset.xdel != null) { form.extras.splice(+e.target.dataset.xdel, 1); drawExtras(); totals(); } };
   const drawLines = () => { linesBox.innerHTML = form.lines.map(lineHtml).join(''); form.lines.forEach((_, i) => { updLine(i); drawPicker(i); }); totals(); };
   const drawPicker = (i, focusQ = false) => {
     const l = form.lines[i], el = linesBox.querySelector(`[data-i="${i}"] [data-tops]`), it = byId.get(l?.itemId);
@@ -144,6 +174,8 @@ export async function render(root, [id]) {
     const c = calcLine({ ...l, tops: picked || l.tops, topSize: it.topSize, topLens: picked ? l.topLens : null });
     el.querySelector('[data-qty]').textContent = qtySumText(c.tops, c.meters, c.qtyMeters);
     el.querySelector('[data-total]').innerHTML = `<small>إجمالي البند</small><b>${fmtMoney(c.lineTotal)} ج</b>`;
+    const lp = lastPrice(f.customerId.value, it.id);
+    el.querySelector('[data-last]').innerHTML = lp ? `آخر سعر خده العميل: <b>${fmtMoney(lp.ppm)}</b> للمتر${lp.ppt ? ` · ${fmtMoney(lp.ppt)} للتوب` : ''} (فاتورة ${lp.number} · <bdi dir="ltr">${lp.date}</bdi>)${Math.abs(lp.ppm - Number(l.pricePerMeter)) > 0.004 || (lp.ppt && Math.abs(lp.ppt - Number(l.pricePerTop)) > 0.004) ? ` <button type="button" class="btn small" data-uselast="${i}">استخدمه</button>` : ' ✓'}` : '';
     const key = `${it.id}__${f.warehouseId.value}`;
     const av = stockCache.has(key) ? stockCache.get(key) : null;
     const tl = availFor(it.id);
@@ -157,13 +189,15 @@ export async function render(root, [id]) {
   };
   const current = () => ({
     ...form, date: f.date.value, customerId: f.customerId.value, customerName: store.customers.find((c) => c.id === f.customerId.value)?.name || '',
-    warehouseId: f.warehouseId.value, invoiceDiscount: numVal(f.invoiceDiscount), taxRate: numVal(f.taxRate), paid: numVal(f.paid), payMethod: pickAccount(f.payMethod.value).method, payAccount: pickAccount(f.payMethod.value).accountId, note: f.note.value.trim(),
+    warehouseId: f.warehouseId.value, invoiceDiscount: numVal(f.invoiceDiscount), taxRate: numVal(f.taxRate), shipping: numVal(f.shipping), paid: numVal(f.paid), payMethod: pickAccount(f.payMethod.value).method, payAccount: pickAccount(f.payMethod.value).accountId, note: f.note.value.trim(),
   });
   const totals = () => {
     const inv = buildInvoice(current(), byId);
     root.querySelector('#totals').innerHTML = `
       <div class="kv"><span>إجمالي البنود</span><span>${fmtMoney(inv.subtotal)}</span></div>
+      ${inv.extras.length ? `<div class="kv"><span>منها سطور حرة</span><span>${fmtMoney(inv.extras.reduce((a, e) => a + Math.round(e.amount * 100), 0) / 100)}</span></div>` : ''}
       ${inv.tax ? `<div class="kv"><span>الضريبة</span><span>${fmtMoney(inv.tax)}</span></div>` : ''}
+      ${inv.shipping ? `<div class="kv"><span>شحن / مشال</span><span>${fmtMoney(inv.shipping)}</span></div>` : ''}
       <div class="kv total"><span>الإجمالي</span><span>${fmtMoney(inv.total)} ج</span></div>
       <div class="kv"><span>المتبقي</span><span class="${inv.remaining > 0 ? 'bad' : ''}">${fmtMoney(inv.remaining)} ج</span></div>`;
   };
@@ -180,6 +214,8 @@ export async function render(root, [id]) {
         linesBox.querySelector(`[data-i="${i}"] [data-k="tops"]`).focus();
         return;
       }
+    } else if (k === 'grade') {
+      l.grade = e.target.value; return;
     } else if (k) {
       l[k] = numVal(e.target);
       // كتابة عدد التوب بإيدك = اختيار تلقائي بالطول الافتراضي
@@ -195,7 +231,18 @@ export async function render(root, [id]) {
     updLine(i); totals();
   };
   linesBox.onchange = (e) => { onPicker(e); };
-  linesBox.onclick = (e) => { if (onPicker(e)) return; if (e.target.dataset.del != null) { form.lines.splice(+e.target.dataset.del, 1); drawLines(); } };
+  linesBox.onclick = (e) => {
+    if (onPicker(e)) return;
+    if (e.target.dataset.del != null) { form.lines.splice(+e.target.dataset.del, 1); drawLines(); return; }
+    if (e.target.dataset.uselast != null) {
+      const i = +e.target.dataset.uselast, l = form.lines[i], lp = lastPrice(f.customerId.value, l.itemId);
+      if (!lp) return;
+      l.pricePerMeter = lp.ppm; if (lp.ppt) l.pricePerTop = lp.ppt;
+      const el = linesBox.querySelector(`[data-i="${i}"]`);
+      el.querySelector('[data-k="pricePerMeter"]').value = l.pricePerMeter; el.querySelector('[data-k="pricePerTop"]').value = l.pricePerTop;
+      updLine(i); totals();
+    }
+  };
   root.querySelector('#addLine').onclick = () => {
     form.lines.push({ itemId: null, tops: 0, meters: 0, pricePerMeter: 0, pricePerTop: 0, lineDiscount: 0, topNos: [], topLens: [], cutFrom: '' });
     drawLines();
@@ -203,6 +250,8 @@ export async function render(root, [id]) {
   };
   f.oninput = (e) => { if (!e.target.closest('#lines')) totals(); };
   f.warehouseId.onchange = drawLines;
+  f.customerId.onchange = () => form.lines.forEach((_, i) => updLine(i)); // آخر سعر بيتغير مع العميل
+  root.querySelector('#addExtra').onclick = () => { form.extras.push({ text: '', amount: 0 }); drawExtras(); extrasBox.querySelector(`[data-j="${form.extras.length - 1}"] [data-x="text"]`).focus(); };
   root.querySelector('#payAll').onclick = () => { f.paid.value = buildInvoice({ ...current(), paid: 0 }, byId).total; totals(); };
   root.querySelector('#addCust').onclick = () => { root.querySelector('#custForm').hidden = false; root.querySelector('#cName').focus(); };
   root.querySelector('#cSave').onclick = (e) => busy(e.target, async () => {
@@ -231,6 +280,7 @@ export async function render(root, [id]) {
     location.hash = `#/sale/${r.id}`;
   });
 
+  drawExtras();
   drawLines();
   if (!form.lines.length) root.querySelector('#addLine').click();
 }
