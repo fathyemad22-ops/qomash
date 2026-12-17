@@ -6,13 +6,13 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   collection, doc, getDoc, getDocs, setDoc, updateDoc, query, where, orderBy, limit, startAfter,
-  runTransaction, writeBatch, onSnapshot, getDocsFromCache, getDocFromCache, getDocsFromServer,
+  runTransaction, writeBatch, onSnapshot, getDocsFromCache, getDocFromCache, getDocsFromServer, getDocFromServer,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 export {
   onAuthStateChanged, signInWithEmailAndPassword, signOut,
   getDoc, getDocs, setDoc, updateDoc, query, where, orderBy, limit, startAfter, runTransaction, doc,
-  writeBatch, onSnapshot, getDocsFromCache, getDocFromCache, getDocsFromServer,
+  writeBatch, onSnapshot, getDocsFromCache, getDocFromCache, getDocsFromServer, getDocFromServer,
 };
 
 const CFG_KEY = 'qomash.config';

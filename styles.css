@@ -35,7 +35,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); o
 input:disabled { opacity: .6; }
 label.check { display: flex; align-items: center; gap: 8px; font-weight: 400; }
 label.check input { width: 22px; min-height: 22px; margin: 0; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; align-items: end; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 10px; align-items: end; }
 .search { margin-bottom: 10px; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-weight: 600;
@@ -128,7 +128,7 @@ body.offline .post-only .post-btn { opacity: .45; pointer-events: none; }
   .table-scroll { overflow: visible; }
   .page-head, .actions { display: none !important; }
 }
-.actions .btn { white-space: nowrap; }
+.actions .btn { white-space: nowrap; flex-basis: auto; } /* عرض الزرار على قد كلامه، واللي مش واخد مكان بينزل سطر */
 .actions .btn.big { min-width: 0; padding: 8px 10px; font-size: 1rem; }
 
 /* ===== المرحلة 3 ===== */
@@ -243,3 +243,9 @@ fieldset.policy legend { font-weight: 700; padding: 0 6px; }
 .mat-head { padding: 4px 2px; border-bottom: 1px solid var(--line, #ddd); margin-bottom: 8px; }
 .mat-head h2 { margin: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
+/* أضيق شاشة (320): الخانات والنصوص الطويلة ميزقوش الصفحة لبرّه */
+input, select, textarea { min-width: 0; max-width: 100%; }
+input[type="date"] { -webkit-appearance: none; appearance: none; }
+.kv > * { min-width: 0; overflow-wrap: anywhere; }
+.kv > span.wrap { white-space: normal; text-align: start; }
