@@ -250,3 +250,4 @@ input[type="date"] { -webkit-appearance: none; appearance: none; }
 .kv > * { min-width: 0; overflow-wrap: anywhere; }
 .kv > span.wrap { white-space: normal; text-align: start; }
 .perm-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 6px 12px; margin-top: 8px; }
+.brand { font-size: 1.6rem; font-weight: 700; color: var(--primary); text-align: center; margin-bottom: 4px; }
