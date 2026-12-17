@@ -1,19 +1,20 @@
 import { listAll, allCustomersData } from '../lib/db.js';
 import { weeklyDue, reportWeekStart, creditSetting } from '../lib/credit.js';
 import { loadRefs, store, itemsById, whName } from '../lib/store.js';
-import { salesByPeriod, salesByItem, salesByCustomer, profit, saleCostMap, stagnant, itemMovement } from '../lib/reports.js';
+import { salesByPeriod, salesByItem, salesByCustomer, profit, saleCostMap, stagnant, itemMovement, realProfit, salesByUser, expensesByCat, cashFlow } from '../lib/reports.js';
+import { MOVE_CATS } from '../lib/accounts.js';
 import { exportSheet } from '../lib/excel.js';
 import { esc, busy, today } from '../lib/ui.js';
 import { fmtMoney, fmtNum, formatQty } from '../lib/units.js';
 import { itemOptions, findItem } from './stock.js';
 
-const TABS = [['period', 'مبيعات فترة'], ['item', 'بالصنف'], ['customer', 'بالعميل'], ['profit', 'أرباح تقديرية'], ['stagnant', 'مخزون راكد'], ['movement', 'حركة صنف'], ['weekly', 'المستحق الأسبوعي']];
+const TABS = [['period', 'مبيعات فترة'], ['item', 'بالصنف'], ['customer', 'بالعميل'], ['real', 'المكسب الحقيقي'], ['profit', 'المكسب بالصنف'], ['users', 'مبيعات الموظفين'], ['expenses', 'المصروفات بالبند'], ['cash', 'النقدية الداخلة والخارجة'], ['stagnant', 'مخزون راكد'], ['movement', 'حركة صنف'], ['weekly', 'المستحق الأسبوعي']];
 const typeLabel = { in: 'إضافة', out: 'صرف', adjust: 'جرد', transfer: 'تحويل', return: 'مرتجع' };
 const refLabel = { salesInvoice: 'فاتورة بيع', purchaseInvoice: 'فاتورة شراء', salesReturn: 'مرتجع بيع', purchaseReturn: 'مرتجع شراء', import: 'استيراد', manual: 'يدوي' };
 let tab = 'period';
 
 export async function render(root) {
-  const [, invoices, returns, moves, parties] = await Promise.all([loadRefs('items', 'warehouses', 'settings'), listAll('salesInvoices'), listAll('returns'), listAll('stockMoves'), allCustomersData()]);
+  const [, invoices, returns, moves, parties, expenses, cashMoves, users] = await Promise.all([loadRefs('items', 'warehouses', 'settings'), listAll('salesInvoices'), listAll('returns'), listAll('stockMoves'), allCustomersData(), listAll('expenses'), listAll('cashMoves'), listAll('users')]);
   const byId = itemsById();
   const t = today();
   root.innerHTML = `
@@ -34,7 +35,7 @@ export async function render(root) {
     </div>
     <article class="card stmt" id="out"></article>`;
   const $ = (s) => root.querySelector(s);
-  const show = { period: ['range', 'group'], item: ['range'], customer: ['range'], profit: ['range'], stagnant: ['days'], movement: ['range', 'item', 'wh'], weekly: ['week'] };
+  const show = { period: ['range', 'group'], item: ['range'], customer: ['range'], profit: ['range'], real: ['range'], users: ['range'], expenses: ['range'], cash: ['range'], stagnant: ['days'], movement: ['range', 'item', 'wh'], weekly: ['week'] };
   let current = null; // { title, cols, rows, total }
 
   const build = () => {
@@ -53,9 +54,26 @@ export async function render(root) {
       const r = salesByCustomer(invoices, returns, from, to);
       return { title: `المبيعات بالعميل ${rangeTxt}`, cols: [['name', 'العميل'], ['count', 'عدد الفواتير', 'int'], ['sales', 'المبيعات', 'money'], ['returns', 'المرتجعات', 'money'], ['net', 'الصافي', 'money']], rows: r.rows, total: { name: 'الإجمالي', ...r.total } };
     }
+    if (tab === 'real') {
+      const r = realProfit({ invoices, returns, moves, expenses }, from, to, byId);
+      const L = [['المبيعات (إجمالي الفواتير المترحّلة)', r.sales], ...(r.tax ? [['− الضريبة (مش إيراد)', -r.tax]] : []), ['− المرتجعات', -r.returns], ['− تكلفة البضاعة المباعة (بعد المرتجع، والنقل جواها)', -r.cost], ['− المصاريف', -r.expenses], [r.shortage < 0 ? '+ زيادة جرد' : '− عجز جرد (بالتكلفة)', -r.shortage]];
+      return { title: `المكسب الحقيقي ${rangeTxt}`, note: 'المكسب = المبيعات − المرتجعات − التكلفة − المصاريف − عجز الجرد. الشحن والسطور الحرة داخلين في المبيعات.', cols: [['label', 'البند'], ['amount', 'المبلغ', 'money']], rows: L.map(([label, amount]) => ({ label, amount })), total: { label: 'المكسب الحقيقي', amount: r.profit } };
+    }
+    if (tab === 'users') {
+      const r = salesByUser(invoices, returns, users, from, to);
+      return { title: `مبيعات الموظفين ${rangeTxt}`, note: 'الفاتورة بتتحسب على اللي رحّلها (والتعديل على اللي رحّل التعديل). المرتجع بيتخصم من صاحب الفاتورة.', cols: [['name', 'الموظف'], ['count', 'عدد الفواتير', 'int'], ['sales', 'المبيعات', 'money'], ['returns', 'المرتجعات', 'money'], ['net', 'الصافي', 'money']], rows: r.rows, total: { name: 'الإجمالي', ...r.total } };
+    }
+    if (tab === 'expenses') {
+      const r = expensesByCat(expenses, from, to);
+      return { title: `المصروفات بالبند ${rangeTxt}`, note: 'من غير الملغي. نقل المشتريات مش هنا (داخل في تكلفة البضاعة).', cols: [['category', 'البند'], ['count', 'العدد', 'int'], ['amount', 'المبلغ', 'money']], rows: r.rows, total: { category: 'الإجمالي', ...r.total } };
+    }
+    if (tab === 'cash') {
+      const r = cashFlow(cashMoves, from, to, MOVE_CATS);
+      return { title: `النقدية الداخلة والخارجة ${rangeTxt}`, note: 'كل الحسابات (كاش وفودافون وبنك). التحويل بين الحسابات بيطلع داخل وخارج بنفس المبلغ، والإلغاءات في سطر «عكس حركة».', cols: [['name', 'النوع'], ['in', 'داخل', 'money'], ['out', 'خارج', 'money'], ['net', 'الصافي', 'money']], rows: r.rows, total: { name: 'الإجمالي', ...r.total } };
+    }
     if (tab === 'profit') {
       const r = profit(invoices, returns, saleCostMap(moves), from, to, byId);
-      return { title: `الأرباح التقديرية ${rangeTxt}`, note: 'الربح = صافي سعر البيع (بعد الخصومات والمرتجعات) − الأمتار × متوسط تكلفة المتر وقت البيع. تقديري لأنه مبيدخلش المصاريف.', cols: [['code', 'الكود'], ['name', 'الصنف'], ['meters', 'الأمتار', 'qty'], ['revenue', 'المبيعات', 'money'], ['cost', 'التكلفة', 'money'], ['profit', 'الربح', 'money'], ['margin', 'الهامش %', 'pct']], rows: r.rows, total: { code: 'الإجمالي', ...r.total } };
+      return { title: `المكسب بالصنف ${rangeTxt}`, note: 'الربح = صافي سعر البيع (بعد الخصومات والمرتجعات) − الأمتار × متوسط تكلفة المتر وقت البيع. من غير المصاريف (شوف «المكسب الحقيقي»). السطور الحرة والشحن في سطرين لوحدهم عشان الإجمالي يساوي المبيعات.', cols: [['code', 'الكود'], ['name', 'الصنف'], ['meters', 'الأمتار', 'qty'], ['revenue', 'المبيعات', 'money'], ['cost', 'التكلفة', 'money'], ['profit', 'الربح', 'money'], ['margin', 'الهامش %', 'pct']], rows: r.rows, total: { code: 'الإجمالي', ...r.total } };
     }
     if (tab === 'stagnant') {
       const dv = $('#days').value.trim(), dn = Number(dv);
