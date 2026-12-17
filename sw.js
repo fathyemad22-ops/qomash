@@ -1,6 +1,6 @@
 // Service worker: البرنامج يفتح من غير نت. البيانات نفسها بتتزامن من Firestore (مش من هنا).
 // غيّر رقم الإصدار مع كل تعديل في الملفات عشان الأجهزة تاخد النسخة الجديدة.
-const VERSION = 'qomash-v5.11.0';
+const VERSION = 'qomash-v6.0.0';
 const SHELL = [
     './',
     'index.html',

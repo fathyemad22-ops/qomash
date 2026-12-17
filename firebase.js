@@ -1,7 +1,7 @@
 // تهيئة Firebase — الإعداد بيتلصق مرة واحدة من شاشة الإعداد ويتحفظ في المتصفح.
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
-  getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
+  getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
@@ -56,3 +56,14 @@ export function initFirebase() {
 // كل بيانات المكتب تحت /offices/{officeId}/...
 export const col = (name) => collection(db, 'offices', officeId, name);
 export const ref = (name, id) => (id ? doc(db, 'offices', officeId, name, id) : doc(col(name)));
+
+// عمل حساب دخول لموظف من غير ما المدير يخرج من حسابه: نسخة Firebase تانية مؤقتة، بتتقفل بعد ما الحساب يتعمل
+export async function createAuthAccount(email, password) {
+  const sec = initializeApp(loadConfig().firebase, `new-user-${Date.now()}`);
+  try {
+    const a = getAuth(sec);
+    const c = await createUserWithEmailAndPassword(a, email, password);
+    await signOut(a);
+    return c.user.uid;
+  } finally { await deleteApp(sec); }
+}

@@ -44,24 +44,24 @@ export async function render(root) {
     if (tab === 'period') {
       const g = $('#group').value;
       const r = salesByPeriod(invoices, returns, from, to, g);
-      return { title: `مبيعات ${g === 'day' ? 'يومية' : g === 'week' ? 'أسبوعية' : 'شهرية'} ${rangeTxt}`, cols: [['key', g === 'week' ? 'الأسبوع (يبدأ)' : g === 'month' ? 'الشهر' : 'اليوم'], ['count', 'عدد الفواتير', 'int'], ['sales', 'المبيعات', 'money'], ['returns', 'المرتجعات', 'money'], ['net', 'الصافي', 'money']], rows: r.rows, total: { key: 'الإجمالي', ...r.total } };
+      return { title: `مبيعات ${g === 'day' ? 'يومية' : g === 'week' ? 'أسبوعية' : 'شهرية'} ${rangeTxt}`, cols: [['key', g === 'week' ? 'الأسبوع (يبدأ)' : g === 'month' ? 'الشهر' : 'اليوم'], ['count', 'عدد الفواتير', 'int'], ['sales', 'المبيعات (من غير ضريبة)', 'money'], ['returns', 'المرتجعات (من غير ضريبة)', 'money'], ['net', 'الصافي', 'money']], rows: r.rows, total: { key: 'الإجمالي', ...r.total } };
     }
     if (tab === 'item') {
       const r = salesByItem(invoices, returns, from, to);
-      return { title: `المبيعات بالصنف ${rangeTxt}`, cols: [['code', 'الكود'], ['name', 'الصنف'], ['netMeters', 'صافي الأمتار', 'qty'], ['value', 'المبيعات', 'money'], ['retValue', 'المرتجعات', 'money'], ['netValue', 'الصافي', 'money']], rows: r.rows, total: { code: 'الإجمالي', ...r.total } };
+      return { title: `المبيعات بالصنف ${rangeTxt}`, cols: [['code', 'الكود'], ['name', 'الصنف'], ['netMeters', 'صافي الأمتار', 'qty'], ['value', 'المبيعات (من غير ضريبة)', 'money'], ['retValue', 'المرتجعات (من غير ضريبة)', 'money'], ['netValue', 'الصافي', 'money']], rows: r.rows, total: { code: 'الإجمالي', ...r.total } };
     }
     if (tab === 'customer') {
       const r = salesByCustomer(invoices, returns, from, to);
-      return { title: `المبيعات بالعميل ${rangeTxt}`, cols: [['name', 'العميل'], ['count', 'عدد الفواتير', 'int'], ['sales', 'المبيعات', 'money'], ['returns', 'المرتجعات', 'money'], ['net', 'الصافي', 'money']], rows: r.rows, total: { name: 'الإجمالي', ...r.total } };
+      return { title: `المبيعات بالعميل ${rangeTxt}`, cols: [['name', 'العميل'], ['count', 'عدد الفواتير', 'int'], ['sales', 'المبيعات (من غير ضريبة)', 'money'], ['returns', 'المرتجعات (من غير ضريبة)', 'money'], ['net', 'الصافي', 'money']], rows: r.rows, total: { name: 'الإجمالي', ...r.total } };
     }
     if (tab === 'real') {
       const r = realProfit({ invoices, returns, moves, expenses }, from, to, byId);
-      const L = [['المبيعات (إجمالي الفواتير المترحّلة)', r.sales], ...(r.tax ? [['− الضريبة (مش إيراد)', -r.tax]] : []), ['− المرتجعات', -r.returns], ['− تكلفة البضاعة المباعة (بعد المرتجع، والنقل جواها)', -r.cost], ['− المصاريف', -r.expenses], [r.shortage < 0 ? '+ زيادة جرد' : '− عجز جرد (بالتكلفة)', -r.shortage]];
-      return { title: `المكسب الحقيقي ${rangeTxt}`, note: 'المكسب = المبيعات − المرتجعات − التكلفة − المصاريف − عجز الجرد. الشحن والسطور الحرة داخلين في المبيعات.', cols: [['label', 'البند'], ['amount', 'المبلغ', 'money']], rows: L.map(([label, amount]) => ({ label, amount })), total: { label: 'المكسب الحقيقي', amount: r.profit } };
+      const L = [['المبيعات (من غير ضريبة، والشحن جواها)', r.sales], ['− المرتجعات (من غير ضريبة)', -r.returns], ['− تكلفة البضاعة المباعة (بعد المرتجع، والنقل جواها)', -r.cost], ['− المصاريف', -r.expenses], [r.shortage < 0 ? '+ زيادة جرد' : '− عجز جرد (بالتكلفة)', -r.shortage]];
+      return { title: `المكسب الحقيقي ${rangeTxt}`, note: `المكسب = المبيعات − المرتجعات − التكلفة − المصاريف − عجز الجرد. المبيعات في كل التقارير من غير ضريبة.${r.tax ? ` الضريبة المحصّلة في الفترة ${fmtMoney(r.tax)} (مش داخلة في المكسب).` : ''}`, cols: [['label', 'البند'], ['amount', 'المبلغ', 'money']], rows: L.map(([label, amount]) => ({ label, amount })), total: { label: 'المكسب الحقيقي', amount: r.profit } };
     }
     if (tab === 'users') {
       const r = salesByUser(invoices, returns, users, from, to);
-      return { title: `مبيعات الموظفين ${rangeTxt}`, note: 'الفاتورة بتتحسب على اللي رحّلها (والتعديل على اللي رحّل التعديل). المرتجع بيتخصم من صاحب الفاتورة.', cols: [['name', 'الموظف'], ['count', 'عدد الفواتير', 'int'], ['sales', 'المبيعات', 'money'], ['returns', 'المرتجعات', 'money'], ['net', 'الصافي', 'money']], rows: r.rows, total: { name: 'الإجمالي', ...r.total } };
+      return { title: `مبيعات الموظفين ${rangeTxt}`, note: 'الفاتورة بتتحسب على اللي رحّلها (والتعديل على اللي رحّل التعديل). المرتجع بيتخصم من صاحب الفاتورة.', cols: [['name', 'الموظف'], ['count', 'عدد الفواتير', 'int'], ['sales', 'المبيعات (من غير ضريبة)', 'money'], ['returns', 'المرتجعات (من غير ضريبة)', 'money'], ['net', 'الصافي', 'money']], rows: r.rows, total: { name: 'الإجمالي', ...r.total } };
     }
     if (tab === 'expenses') {
       const r = expensesByCat(expenses, from, to);
@@ -73,7 +73,7 @@ export async function render(root) {
     }
     if (tab === 'profit') {
       const r = profit(invoices, returns, saleCostMap(moves), from, to, byId);
-      return { title: `المكسب بالصنف ${rangeTxt}`, note: 'الربح = صافي سعر البيع (بعد الخصومات والمرتجعات) − الأمتار × متوسط تكلفة المتر وقت البيع. من غير المصاريف (شوف «المكسب الحقيقي»). السطور الحرة والشحن في سطرين لوحدهم عشان الإجمالي يساوي المبيعات.', cols: [['code', 'الكود'], ['name', 'الصنف'], ['meters', 'الأمتار', 'qty'], ['revenue', 'المبيعات', 'money'], ['cost', 'التكلفة', 'money'], ['profit', 'الربح', 'money'], ['margin', 'الهامش %', 'pct']], rows: r.rows, total: { code: 'الإجمالي', ...r.total } };
+      return { title: `المكسب بالصنف ${rangeTxt}`, note: 'الربح = صافي سعر البيع (بعد الخصومات والمرتجعات) − الأمتار × متوسط تكلفة المتر وقت البيع. من غير المصاريف (شوف «المكسب الحقيقي»). السطور الحرة والشحن في سطرين لوحدهم عشان الإجمالي يساوي المبيعات.', cols: [['code', 'الكود'], ['name', 'الصنف'], ['meters', 'الأمتار', 'qty'], ['revenue', 'المبيعات (من غير ضريبة)', 'money'], ['cost', 'التكلفة', 'money'], ['profit', 'الربح', 'money'], ['margin', 'الهامش %', 'pct']], rows: r.rows, total: { code: 'الإجمالي', ...r.total } };
     }
     if (tab === 'stagnant') {
       const dv = $('#days').value.trim(), dn = Number(dv);

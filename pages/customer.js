@@ -31,7 +31,7 @@ export async function render(root, [id]) {
       <div class="aging">${BUCKETS.map(([k, l]) => `<div><small><bdi dir="ltr">${l}</bdi> يوم</small><b>${fmtMoney(ag[k])}</b></div>`).join('')}</div>
     </div>
     <div class="actions">
-      ${isCash ? '' : '<button class="btn primary big" id="payBtn">تحصيل دفعة</button>'}
+      ${isCash || !can('payments.receive') ? '' : '<button class="btn primary big" id="payBtn">تحصيل دفعة</button>'}
       <a class="btn big" href="#/statement/${id}">كشف حساب</a>
       <a class="btn big" href="#/sale/new?c=${id}">فاتورة جديدة</a>
     </div>
