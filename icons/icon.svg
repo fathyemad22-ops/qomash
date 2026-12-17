@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#2f5d62"/>
+  <g transform="translate(256 256)">
+    <!-- لفّة قماش -->
+    <rect x="-150" y="-95" width="230" height="190" rx="20" fill="#f3e9d2"/>
+    <path d="M-150 -45 H80 M-150 5 H80 M-150 55 H80" stroke="#c9a96e" stroke-width="14"/>
+    <ellipse cx="80" cy="0" rx="58" ry="95" fill="#e6d6b0"/>
+    <ellipse cx="80" cy="0" rx="34" ry="58" fill="#c9a96e"/>
+    <ellipse cx="80" cy="0" rx="13" ry="22" fill="#2f5d62"/>
+    <path d="M-150 95 C-120 140 -40 150 10 128" stroke="#f3e9d2" stroke-width="22" fill="none" stroke-linecap="round"/>
+  </g>
+</svg>
