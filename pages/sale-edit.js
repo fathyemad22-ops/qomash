@@ -74,7 +74,7 @@ export async function render(root, [id]) {
           <label>العميل<select name="customerId">${custOpts()}</select></label>
           <label>التاريخ<input type="date" name="date" value="${form.date}"></label>
         </div>
-        <button type="button" class="btn link" id="addCust">+ عميل جديد</button>
+        ${can('customers.add') ? '<button type="button" class="btn link" id="addCust">+ عميل جديد</button>' : ''}
         <div id="custForm" hidden class="grid2">
           <label>اسم العميل<input id="cName"></label><label>الموبايل<input id="cPhone" inputmode="tel" dir="ltr"></label>
           <button type="button" class="btn" id="cSave">حفظ العميل</button>
@@ -102,7 +102,7 @@ export async function render(root, [id]) {
       </div>
       <div class="actions sticky">
         ${replacesId ? '' : '<button type="button" class="btn big" id="draft">حفظ مسودة</button>'}
-        <button type="button" class="btn primary big post-btn" id="post">${replacesId ? 'ترحيل التعديل' : 'ترحيل'}</button>
+        <button type="button" class="btn primary big post-btn" id="post" ${can('sales.post') ? '' : 'hidden'}>${replacesId ? 'ترحيل التعديل' : 'ترحيل'}</button>
       </div>
     </form>`;
   const f = root.querySelector('#f');
@@ -253,7 +253,7 @@ export async function render(root, [id]) {
   f.customerId.onchange = () => form.lines.forEach((_, i) => updLine(i)); // آخر سعر بيتغير مع العميل
   root.querySelector('#addExtra').onclick = () => { form.extras.push({ text: '', amount: 0 }); drawExtras(); extrasBox.querySelector(`[data-j="${form.extras.length - 1}"] [data-x="text"]`).focus(); };
   root.querySelector('#payAll').onclick = () => { f.paid.value = buildInvoice({ ...current(), paid: 0 }, byId).total; totals(); };
-  root.querySelector('#addCust').onclick = () => { root.querySelector('#custForm').hidden = false; root.querySelector('#cName').focus(); };
+  if (root.querySelector('#addCust')) root.querySelector('#addCust').onclick = () => { root.querySelector('#custForm').hidden = false; root.querySelector('#cName').focus(); };
   root.querySelector('#cSave').onclick = (e) => busy(e.target, async () => {
     const c = await quickAddCustomer(root.querySelector('#cName').value, root.querySelector('#cPhone').value);
     store.customers.push(c); form.customerId = c.id;

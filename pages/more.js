@@ -5,7 +5,7 @@ const groups = [
   ['المخزون والمشتريات', [['#/design/new', '+ رسمة بألوانها (خامة ← رسمة ← لون)', 'items.edit'], ['#/tops', 'التوبات والفضلات (بحث برقم التوب)', 'items.view'], ['#/stock', 'حركات المخزون', 'stock.move'], ['#/purchases', 'فواتير الشراء', 'purchases'], ['#/purchase/new', '+ فاتورة شراء', 'purchases'], ['#/suppliers', 'الموردين', 'suppliers'], ['#/returns', 'المرتجعات', 'returns']]],
   ['الفلوس', [['#/cash', 'الخزنة', 'cash'], ['#/accounts', 'الحسابات والتحويل بينها', 'cash'], ['#/closing', 'تقفيل اليوم', 'closing'], ['#/quick', 'الحساب السريع (ناس مش عملاء ولا موردين)', 'quick'], ['#/expenses', 'المصاريف', 'expenses'], ['#/aging', 'أعمار الديون', 'aging'], ['#/late', 'المتأخرين في الأقساط', 'late'], ['#/reminders', 'تذكير العملاء بالواتساب', 'reminders']]],
   ['التقارير والبيانات', [['#/reports', 'التقارير', 'reports'], ['#/import', 'استيراد من إكسل', 'import'], ['#/settings', 'نسخة احتياطية', 'backup'], ['#/restore', 'استرجاع نسخة احتياطية', 'restore']]],
-  ['النظام', [['#/users', 'المستخدمين والصلاحيات', 'users'], ['#/audit', 'سجل التغييرات', 'audit'], ['#/settings', 'الإعدادات', 'dashboard']]],
+  ['النظام', [['#/users', 'الموظفين والصلاحيات', 'users'], ['#/audit', 'سجل التغييرات', 'audit'], ['#/settings', 'الإعدادات', 'dashboard']]],
 ];
 export function render(root) {
   root.innerHTML = `<header class="page-head"><h1>المزيد</h1></header>
