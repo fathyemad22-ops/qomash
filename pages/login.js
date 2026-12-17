@@ -5,6 +5,7 @@ export function render(root) {
   root.innerHTML = `
   <div class="auth-wrap">
     <form class="card" id="f">
+      <div class="brand" dir="ltr">Tex control</div>
       <h1>تسجيل الدخول</h1>
       <label>الإيميل<input type="email" id="email" dir="ltr" autocomplete="username" required></label>
       <label>كلمة السر<input type="password" id="pass" dir="ltr" autocomplete="current-password" required></label>
