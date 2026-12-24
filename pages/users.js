@@ -1,5 +1,5 @@
 import { esc, busy, toast } from '../lib/ui.js';
-import { listUsers, saveInvite, deleteInvite, setUserAccess, createEmployee, disableUser, enableUser } from '../lib/db.js';
+import { listUsers, saveInvite, deleteInvite, setUserAccess, disableUser, enableUser } from '../lib/db.js';
 import { ROLES, me, PERM_LABELS, rolePerms } from '../lib/perms.js';
 
 const DESC = {
@@ -37,7 +37,6 @@ export async function render(root) {
     <form class="card form" id="inv"><h2>إضافة موظف</h2>
       <label>الاسم<input name="name" autocomplete="off"></label>
       <label>الإيميل (بيدخل بيه)<input name="email" type="email" dir="ltr" autocomplete="off" required></label>
-      <label>الباسورد<input name="password" type="text" dir="ltr" autocomplete="new-password" placeholder="6 حروف أو أرقام على الأقل"></label>
       <small class="muted">اكتب باسورد والبرنامج هيعمل الحساب على طول، وإنت تدّي الموظف الإيميل والباسورد. لو الموظف عنده حساب بالإيميل ده قبل كده، سيب الباسورد فاضي وهو يدخل بالباسورد بتاعه.</small>
       <label>الدور${roleSelect('role', 'sales', false)}</label>
       <details><summary>الصلاحيات التفصيلية (شيل العلامة من اللي مش عايزه يعمله)</summary><div id="newBoxes">${permBoxes('sales')}</div></details>
@@ -76,13 +75,8 @@ export async function render(root) {
     e.preventDefault();
     busy(f.querySelector('button.primary'), async () => {
       const d = { email: f.email.value, name: f.name.value, role: f.role.value, perms: readPerms(root.querySelector('#newBoxes')) };
-      if (f.password.value) {
-        const r = await createEmployee({ ...d, password: f.password.value });
-        toast(r.existed ? 'الإيميل ده عليه حساب بالفعل: اتضاف، والموظف يدخل بالباسورد بتاعه' : 'اتعمل الحساب — ادّي الموظف الإيميل والباسورد');
-      } else {
-        await saveInvite(d);
-        toast('اتضاف — الموظف يدخل بالإيميل ده والباسورد بتاعه');
-      }
+      await saveInvite(d);
+      toast('اتضافت دعوة — الموظف يعمل حساب بنفسه بنفس الإيميل ده ويقبلها، وبعدها يشوف مكتبك');
       render(root);
     });
   };
