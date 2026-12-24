@@ -178,7 +178,16 @@ function switchOffice(id) {
 
 export async function resolveOffice() {
   const who = await rpc('app_whoami', {});
-  if (!who || !who.member || !who.office) return null;
+  if (!who || !who.member || !who.office) {
+    // الحساب مش تابع لأي مكتب: نمسح كود المكتب المحفوظ عشان البرنامج يعرض شاشة إنشاء مكتب
+    if (officeId) {
+      officeId = '';
+      cache.clear(); warm.clear();
+      const c = loadConfig();
+      saveConfig({ url: c.url, key: c.key }, '');
+    }
+    return null;
+  }
   switchOffice(who.office);
   return who;
 }
@@ -216,6 +225,8 @@ export async function signOut(_auth) {
   writeSession(null);
   stopPolling();
   clearCache();
+  officeId = '';
+  { const c = loadConfig(); saveConfig({ url: c.url, key: c.key }, ''); }
   notifyAuth();
 }
 
