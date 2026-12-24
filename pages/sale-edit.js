@@ -1,12 +1,12 @@
 import { ACCOUNT_TYPES } from '../lib/accounts.js';
 import { loadRefs, store, itemsById, whName, accountOptions, pickAccount } from '../lib/store.js';
-import { buildInvoice, saveDraft, postInvoice, getOne, listAll, quickAddCustomer, stockForItem, availTops } from '../lib/db.js';
+import { buildInvoice, saveDraft, postInvoice, getOne, listAll, quickAddCustomer, stockForItem, availTops, getSalesDiscountCap } from '../lib/db.js';
 import { listSetting } from '../lib/lists.js';
 import { pickerHtml, pickerEvent, remnantPrice, qtySumText, countText } from '../lib/topsui.js';
 import { esc, busy, toast, numVal, today, AppError } from '../lib/ui.js';
 import { calcLine, calcInvoice, fmtMoney, formatQty, effectiveTopPrice } from '../lib/units.js';
 import { itemOptions, findItem } from './stock.js';
-import { can } from '../lib/perms.js';
+import { can, me } from '../lib/perms.js';
 import { postWithPolicy } from '../lib/policyui.js';
 
 export const methods = ACCOUNT_TYPES; // أنواع الحسابات (الطرق)
@@ -89,6 +89,7 @@ export async function render(root, [id]) {
       <div class="card">
         <div class="grid2">
           <label>خصم إجمالي<input name="invoiceDiscount" inputmode="decimal" value="${form.invoiceDiscount || ''}" placeholder="0"></label>
+          ${me.role === 'sales' ? `<small class="muted">أقصى خصم مسموح ليك ${getSalesDiscountCap()}% (على البند وعلى إجمالي الفاتورة).</small>` : ''}
           <label>ضريبة %<input name="taxRate" inputmode="decimal" value="${form.taxRate || ''}" placeholder="0"></label>
           <label>شحن / مشال<input name="shipping" inputmode="decimal" value="${form.shipping || ''}" placeholder="0"></label>
         </div>

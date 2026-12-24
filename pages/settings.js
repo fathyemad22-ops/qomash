@@ -28,6 +28,8 @@ export async function render(root) {
       <label>حد الفضلة (متر)<input name="remnantMeters" inputmode="decimal" value="${s.remnantMeters ?? 10}"></label>
       <small class="muted">التوب اللي يفضل فيه أقل من كده بعد البيع بيتعلّم "فضلة" ويتعرض لوحده، وتقدر تحطله سعر أقل. رقمه مبيتغيرش.</small>
       <label>طول التوب الافتراضي للأصناف الجديدة (متر)<input name="defaultTopSize" inputmode="numeric" value="${s.defaultTopSize ?? 50}"></label>
+      <label>أقصى خصم للموظف %<input name="maxSalesDiscountPct" inputmode="decimal" value="${s.maxSalesDiscountPct ?? 10}"></label>
+      <small class="muted">موظف المبيعات يقدر يخصم لحد النسبة دي بس، على البند وعلى إجمالي الفاتورة. المدير والمحاسب مش متأثرين. 0 = مفيش خصم للموظف.</small>
       <label>العملة<input value="جنيه مصري (EGP)" disabled></label>
       <h2>القوائم</h2>
       ${Object.entries(LIST_LABELS).map(([k, l]) => `<label>${l} — اختيار في كل سطر<textarea name="${k}" rows="4">${esc(listSetting(s, k).join('\n'))}</textarea></label>`).join('')}
@@ -67,7 +69,7 @@ export async function render(root) {
       <p class="muted">بيمسح الأصناف والعملاء والموردين والفواتير والمخزون والدفعات والخزنة والمصاريف والمرتجعات، ويرجّع ترقيم الفواتير من الأول. مش بيلمس المستخدمين ولا الإعدادات ولا سجل التغييرات ولا المخازن ولا "عميل نقدي". قبل المسح بتتاخد نسخة احتياطية تلقائي.</p>
       <button class="btn danger" id="wipe">مسح كل بيانات المكتب…</button><div id="wipeStep"></div></div>` : ''}
     <div class="card"><h2>الحساب</h2><p class="muted">${esc(auth.currentUser?.email || '')}</p>
-      <div class="actions"><button class="btn" id="out">تسجيل خروج</button><button class="btn danger" id="reset">تغيير إعداد Firebase</button></div></div>`;
+      <div class="actions"><button class="btn" id="out">تسجيل خروج</button><button class="btn danger" id="reset">تغيير إعداد القاعدة</button></div></div>`;
   const f = root.querySelector('#f');
   f.onsubmit = (e) => {
     e.preventDefault();
@@ -82,6 +84,9 @@ export async function render(root) {
       const dts = Number(f.defaultTopSize.value);
       if (!Number.isInteger(dts) || dts <= 0) throw new AppError('طول التوب الافتراضي لازم يكون رقم صحيح أكبر من صفر (مثلاً 50)');
       data.remnantMeters = rem; data.defaultTopSize = dts;
+      const cap = Number(f.maxSalesDiscountPct.value.trim() || 0);
+      if (!Number.isFinite(cap) || cap < 0 || cap > 100 || Math.abs(Math.round(cap * 100) / 100 - cap) > 1e-9) throw new AppError('أقصى خصم للموظف لازم نسبة من 0 لـ 100 (بحد أقصى منزلتين)');
+      data.maxSalesDiscountPct = cap;
       for (const [k, l] of Object.entries(LIST_LABELS)) {
         const v = parseList(f[k].value);
         if (!v.length) throw new AppError(`${l}: اكتب اختيار واحد على الأقل`);
@@ -135,7 +140,7 @@ export async function render(root) {
   });
   root.querySelector('#wipe')?.addEventListener('click', (e) => busy(e.target, () => wipeFlow(root.querySelector('#wipeStep'))));
   root.querySelector('#out').onclick = () => signOut(auth);
-  root.querySelector('#reset').onclick = () => { if (confirm('هتمسح إعداد Firebase من الجهاز ده وتسجّل خروج. متأكد؟')) { signOut(auth).finally(() => { clearConfig(); location.reload(); }); } };
+  root.querySelector('#reset').onclick = () => { if (confirm('هتمسح إعداد القاعدة من الجهاز ده وتسجّل خروج. متأكد؟')) { signOut(auth).finally(() => { clearConfig(); location.reload(); }); } };
   root.querySelector('#demo').onclick = (e) => busy(e.target, async () => {
     requireOnline();
     const flag = await getOne('meta', 'demo');
