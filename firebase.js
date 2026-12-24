@@ -5,12 +5,13 @@
 const CFG_KEY = 'qomash.config';
 const SESSION_KEY = 'qomash.session';
 const CACHE_KEY = (office) => `qomash.cache.${office}`;
+const PENDING_OFFICE_KEY = 'qomash.pendingOffice';
 
 // إعداد المكتب — الـ publishable key آمن في المتصفح (الحماية في RLS ودوال القاعدة)
 export const DEFAULT_CONFIG = {
   url: 'https://kttulcfipfubkvkpblqc.supabase.co',
   key: 'sb_publishable_vseccVpfyLfAz9ghO9XPmA_Qnrqmlud',
-  officeId: 'main',
+  officeId: '', // بيتحدد من السيرفر بعد الدخول (مكتب صاحب الحساب)
 };
 
 export function loadConfig() {
@@ -20,7 +21,7 @@ export function loadConfig() {
   } catch { return { ...DEFAULT_CONFIG }; }
 }
 export function saveConfig(cfg, officeId) {
-  localStorage.setItem(CFG_KEY, JSON.stringify({ url: cfg.url, key: cfg.key, officeId: officeId || cfg.officeId || 'main' }));
+  localStorage.setItem(CFG_KEY, JSON.stringify({ url: cfg.url, key: cfg.key, officeId: officeId || cfg.officeId || '' }));
 }
 export function clearConfig() { localStorage.removeItem(CFG_KEY); }
 
@@ -34,7 +35,7 @@ export function parseConfigText(text) {
 }
 
 export let cfg = loadConfig();
-export let officeId = cfg.officeId || 'main';
+export let officeId = cfg.officeId || '';
 export let db = { kind: 'supabase' };
 
 // ---------- الجلسة ----------
@@ -124,6 +125,7 @@ async function rpc(fn, args) {
 function friendly(text) {
   const t = String(text || '');
   if (t.includes('not_member')) return 'الحساب ده مش متضاف للمكتب. اطلب من مدير المكتب يضيفك من شاشة "المستخدمين"';
+  if (t.includes('account_disabled')) return 'الحساب ده موقوف. كلّم مدير المكتب';
   if (t.includes('not_authenticated') || t.includes('JWT')) return 'الجلسة انتهت. سجّل دخول تاني';
   if (/failed to fetch|network/i.test(t)) return 'مفيش اتصال بالإنترنت. العملية دي محتاجة نت؛ جرّب لما يرجع';
   return `حصل خطأ في قاعدة البيانات: ${t.slice(0, 200)}`;
@@ -164,14 +166,39 @@ export function onAuthStateChanged(_auth, cb) {
   return () => listeners.delete(cb);
 }
 
-// أول مستخدم للمكتب يبقى المدير (لو المكتب فاضي). غير كده لازم يكون متضاف.
+// المكتب اللي الحساب عضو فيه — بيتحدد من السيرفر، مش من إعداد محفوظ على الجهاز
+function switchOffice(id) {
+  if (!id || id === officeId) return;
+  officeId = id;
+  cache.clear(); warm.clear();
+  const c = loadConfig();
+  saveConfig({ url: c.url, key: c.key }, id);
+  loadCache();
+}
+
+export async function resolveOffice() {
+  const who = await rpc('app_whoami', {});
+  if (!who || !who.member || !who.office) return null;
+  switchOffice(who.office);
+  return who;
+}
+
+// تسجيل تاجر جديد: حساب على Supabase + مكتب جديد على السيرفر
+export async function createOffice(name) {
+  const r = await rpc('app_signup_office', { p_name: name || null });
+  if (!r?.office_id) throw Object.assign(new Error('مقدرناش نعمل المكتب'), { code: 'signup/failed' });
+  switchOffice(r.office_id);
+  return r;
+}
+
 async function ensureMembership() {
   try {
-    const who = await rpc('app_whoami', {});
-    if (who?.member) return;
-    await rpc('app_claim_office', { p_office: officeId });
+    const who = await resolveOffice();
+    if (!who) console.warn('membership: الحساب مش عضو في أي مكتب');
+    return who;
   } catch (e) {
     console.warn('membership', e);
+    return null;
   }
 }
 
@@ -191,6 +218,71 @@ export async function signOut(_auth) {
   clearCache();
   notifyAuth();
 }
+
+// تسجيل حساب جديد بنفسه (تاجر جديد) + إنشاء مكتبه
+export async function signUpWithEmailAndPassword(_auth, email, password, officeName) {
+  const data = await authFetch('/auth/v1/signup', { method: 'POST', body: { email, password } });
+  if (!data?.access_token) {
+    // تأكيد الإيميل مطلوب: الحساب اتعمل، والمكتب هيتعمل أول ما يدخل بعد التأكيد
+    if (officeName) { try { localStorage.setItem(PENDING_OFFICE_KEY, officeName); } catch { /* متصفح بيمنع التخزين */ } }
+    const err = new Error('اتعمل حسابك. افتح إيميلك وأكّده، وبعدين ادخل');
+    err.code = 'signup/confirm_email';
+    throw err;
+  }
+  writeSession(toSession(data));
+  const r = await createOffice(officeName);
+  startPolling();
+  notifyAuth();
+  return { user: auth.currentUser, officeId: r.office_id };
+}
+
+// استعادة كلمة السر: نبعت رابط على الإيميل (خدمة سوبابيز المدمجة)
+export async function sendPasswordReset(email) {
+  await authFetch('/auth/v1/recover', { method: 'POST', body: { email } });
+}
+
+// روابط سوبابيز بترجع على البرنامج بـ access_token في الـhash (تأكيد إيميل أو استعادة كلمة سر)
+// بترجع 'recovery' لو استعادة، 'session' لو تأكيد إيميل/دخول، أو null
+export async function acceptAuthHash() {
+  const raw = String(location.hash || '');
+  if (!/access_token=/.test(raw)) return null;
+  const p = new URLSearchParams(raw.replace(/^#/, ''));
+  const at = p.get('access_token');
+  if (!at) return null;
+  const type = p.get('type') || '';
+  writeSession({
+    access_token: at,
+    refresh_token: p.get('refresh_token'),
+    expires_at: Number(p.get('expires_at')) || Math.floor(Date.now() / 1000) + Number(p.get('expires_in') || 3600),
+    user: null,
+  });
+  try {
+    const u = await authFetch('/auth/v1/user', { method: 'GET', withAuth: true });
+    session.user = { id: u.id, email: u.email };
+    writeSession(session);
+  } catch { /* التوكن لسه صالح لكلمة السر */ }
+  return type === 'recovery' ? 'recovery' : 'session';
+}
+
+export async function setNewPassword(password) {
+  if (!session?.access_token) throw Object.assign(new Error('الرابط انتهى. اطلب رابط جديد'), { code: 'auth/session' });
+  const res = await fetch(`${cfg.url}/auth/v1/user`, {
+    method: 'PUT',
+    headers: { apikey: cfg.key, Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  });
+  if (!res.ok) {
+    const d = await res.json().catch(() => ({}));
+    const err = new Error(d.msg || d.message || 'مقدرناش نغيّر كلمة السر');
+    err.code = d.error_code || d.error || `http-${res.status}`;
+    throw err;
+  }
+  writeSession(null);
+  return true;
+}
+
+export const pendingOfficeName = () => { try { return localStorage.getItem(PENDING_OFFICE_KEY) || ''; } catch { return ''; } };
+export const clearPendingOfficeName = () => { try { localStorage.removeItem(PENDING_OFFICE_KEY); } catch { /* ignore */ } };
 
 // إنشاء حساب موظف من غير ما المدير يخرج من حسابه
 export async function createAuthAccount(email, password) {

@@ -1,4 +1,4 @@
-import { initFirebase, auth, onAuthStateChanged, signOut } from './firebase.js';
+import { initFirebase, auth, onAuthStateChanged, signOut, officeId, createOffice, acceptAuthHash, setNewPassword, pendingOfficeName, clearPendingOfficeName } from './firebase.js';
 import { esc, toast, arabicError } from './lib/ui.js';
 import { bootstrap, startSync } from './lib/db.js';
 import { can, me, ROLES } from './lib/perms.js';
@@ -122,18 +122,60 @@ function blocked(msg) {
   document.getElementById('out').onclick = () => signOut(auth);
 }
 
+// حساب مسجّل دخول بس مش تابع لمكتب (نادر): بيعمل مكتب جديد بنفسه
+function officeSetup() {
+  document.getElementById('app').innerHTML = `<div class="auth-wrap"><div class="card">
+    <div class="brand" dir="ltr">souq elqomash</div>
+    <h1>اعمل مكتبك</h1>
+    <p class="muted">الحساب ده مش مربوط بمكتب. اكتب اسم المكتب وهيتعمل جديد وإنت المدير فيه.</p>
+    <label>اسم المكتب<input id="on" value="${esc(pendingOfficeName())}" placeholder="مثال: محل القماش بتاع أحمد"></label>
+    <div id="oerr" class="error" hidden></div>
+    <button class="btn primary big" id="ocreate">إنشاء المكتب</button>
+    <button class="btn link" id="oout">تسجيل خروج</button></div></div>`;
+  const err = document.getElementById('oerr');
+  document.getElementById('ocreate').onclick = async () => {
+    const name = document.getElementById('on').value.trim();
+    if (!name) { err.hidden = false; err.textContent = 'اكتب اسم المكتب'; return; }
+    try { await createOffice(name); clearPendingOfficeName(); location.reload(); }
+    catch (e) { err.hidden = false; err.textContent = arabicError(e); }
+  };
+  document.getElementById('oout').onclick = () => signOut(auth);
+}
+
+// شاشة كلمة سر جديدة (رابط الاستعادة)
+function recoveryScreen() {
+  document.getElementById('app').innerHTML = `<div class="auth-wrap"><div class="card">
+    <div class="brand" dir="ltr">souq elqomash</div>
+    <h1>كلمة سر جديدة</h1>
+    <label>كلمة السر الجديدة<input type="password" id="np" dir="ltr" autocomplete="new-password"></label>
+    <label>تأكيد كلمة السر<input type="password" id="np2" dir="ltr" autocomplete="new-password"></label>
+    <div id="rerr" class="error" hidden></div>
+    <button class="btn primary big" id="rsave">حفظ</button></div></div>`;
+  const err = document.getElementById('rerr');
+  document.getElementById('rsave').onclick = async () => {
+    const a = document.getElementById('np').value, b = document.getElementById('np2').value;
+    err.hidden = true;
+    if (a.length < 6) { err.hidden = false; err.textContent = 'كلمة السر 6 حروف أو أرقام على الأقل'; return; }
+    if (a !== b) { err.hidden = false; err.textContent = 'كلمتين السر مش زي بعض'; return; }
+    try { await setNewPassword(a); history.replaceState(null, '', location.pathname); location.reload(); }
+    catch (e) { err.hidden = false; err.textContent = arabicError(e); }
+  };
+}
+
 async function boot() {
   registerSW();
-  if (!initFirebase()) {
-    const { render } = await import('./pages/setup.js');
-    return render(document.getElementById('app'));
-  }
+  initFirebase();
+  // رابط استعادة كلمة السر بيوصل في الـhash: نعرض شاشة كلمة سر جديدة قبل أي حاجة
+  const hashKind = await acceptAuthHash().catch(() => null);
+  if (hashKind === 'recovery') return recoveryScreen();
+  if (hashKind === 'session') history.replaceState(null, '', location.pathname);
   let started = false;
   onAuthStateChanged(auth, async (user) => {
     if (!user) {
       const { render } = await import('./pages/login.js');
       return render(document.getElementById('app'));
     }
+    if (!officeId) return officeSetup();
     try {
       await bootstrap();
     } catch (e) {
