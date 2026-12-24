@@ -239,7 +239,7 @@ const newId = () => {
 };
 
 export const col = (name) => ({ kind: 'query', coll: name, filters: [], order: null, limitN: null, after: null });
-export const ref = (name, id) => ({ kind: 'ref', coll: name, id: id || newId() });
+export const ref = (name, id) => { const docId = id || newId(); return { kind: 'ref', coll: name, id: docId, parent: { id: name, kind: 'col' }, path: `${name}/${docId}` }; };
 
 const OPS = { '==': 'eq', '!=': 'ne', '>': 'gt', '>=': 'gte', '<': 'lt', '<=': 'lte', 'array-contains': 'contains', in: 'in' };
 export const where = (field, op, value) => ({ kind: 'where', field, op: OPS[op] || 'eq', value });
@@ -261,7 +261,7 @@ export function query(first, ...parts) {
 
 // ---------- اللقطات ----------
 class DocSnap {
-  constructor(coll, id, data, exists) { this.coll = coll; this.id = id; this._data = data; this._exists = exists; this.ref = ref(coll, id); }
+  constructor(coll, id, data, exists) { this.coll = coll; this.id = id; this._data = data; this._exists = exists; this.ref = ref(coll, id); this.parent = this.ref.parent; }
   exists() { return !!this._exists; }
   data() { return this._data || undefined; }
   get(key) { return this._data ? this._data[key] : undefined; }
