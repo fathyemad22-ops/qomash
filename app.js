@@ -125,7 +125,7 @@ function blocked(msg) {
 // حساب مسجّل دخول بس مش تابع لمكتب (نادر): بيعمل مكتب جديد بنفسه
 function officeSetup() {
   document.getElementById('app').innerHTML = `<div class="auth-wrap"><div class="card">
-    <div class="brand" dir="ltr">souq elqomash</div>
+    <div class="brand" dir="ltr">Tex control</div>
     <h1>اعمل مكتبك</h1>
     <p class="muted">الحساب ده مش مربوط بمكتب. اكتب اسم المكتب وهيتعمل جديد وإنت المدير فيه.</p>
     <label>اسم المكتب<input id="on" value="${esc(pendingOfficeName())}" placeholder="مثال: محل القماش بتاع أحمد"></label>
@@ -145,7 +145,7 @@ function officeSetup() {
 // شاشة كلمة سر جديدة (رابط الاستعادة)
 function recoveryScreen() {
   document.getElementById('app').innerHTML = `<div class="auth-wrap"><div class="card">
-    <div class="brand" dir="ltr">souq elqomash</div>
+    <div class="brand" dir="ltr">Tex control</div>
     <h1>كلمة سر جديدة</h1>
     <label>كلمة السر الجديدة<input type="password" id="np" dir="ltr" autocomplete="new-password"></label>
     <label>تأكيد كلمة السر<input type="password" id="np2" dir="ltr" autocomplete="new-password"></label>
